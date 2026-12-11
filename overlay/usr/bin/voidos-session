@@ -1,0 +1,16 @@
+#!/bin/sh
+# Start a VoidOS desktop session
+export XDG_CURRENT_DESKTOP=VoidOS:wlroots
+export XDG_SESSION_DESKTOP=voidos
+export XDG_SESSION_TYPE=wayland
+export MOZ_ENABLE_WAYLAND=1
+export QT_QPA_PLATFORM="wayland;xcb"
+export ADW_DEBUG_COLOR_SCHEME=prefer-dark
+export XKB_DEFAULT_LAYOUT=us,ru
+export XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle
+export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share"
+if systemd-detect-virt -q; then
+  export WLR_RENDERER=pixman
+  export WLR_NO_HARDWARE_CURSORS=1
+fi
+exec labwc

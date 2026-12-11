@@ -1,0 +1,46 @@
+#!/bin/bash
+# VoidOS system update (runs as root through pkexec).
+# Prints "P <percent> <text>" lines for the updater window.
+set -uo pipefail
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+URL=$(cat /usr/share/voidos/update-url)
+CUR=$(cat /usr/share/voidos/version 2>/dev/null || echo 0)
+TMP=$(mktemp -d)
+LOG=/var/log/voidos-update.log
+p() { echo "P $1 $2"; }
+fail() { echo "E $1"; exit 1; }
+: >> $LOG
+
+if [ -n "${1:-}" ] && [ "$1" != "--all" ] && [ "$1" != "--voidos" ]; then fail "Неизвестный параметр"; fi
+
+p 3 "Проверка обновлений VoidOS"
+if curl -fsSL --max-time 30 "$URL" -o "$TMP/latest.json"; then
+    NEW=$(jq -r .version "$TMP/latest.json"); TAR=$(jq -r .tarball "$TMP/latest.json"); SUM=$(jq -r .sha256 "$TMP/latest.json")
+    if dpkg --compare-versions "$NEW" gt "$CUR"; then
+        p 8 "Скачивание VoidOS $NEW"
+        curl -fsSL --max-time 600 "$TAR" -o "$TMP/update.tar.gz" || fail "Не удалось скачать обновление VoidOS"
+        echo "$SUM  $TMP/update.tar.gz" | sha256sum -c --status || fail "Файл обновления повреждён (не совпала контрольная сумма)"
+        p 20 "Установка VoidOS $NEW"
+        tar -xzf "$TMP/update.tar.gz" -C / --no-same-owner --keep-directory-symlink >>$LOG 2>&1 || fail "Не удалось распаковать обновление"
+        echo "$NEW" > /usr/share/voidos/version
+    else
+        p 20 "VoidOS уже последней версии ($CUR)"
+    fi
+else
+    p 20 "Сервер обновлений VoidOS недоступен, пропускаю"
+fi
+
+p 25 "Нужные пакеты"
+apt-get update -q >>$LOG 2>&1 || p 25 "Не удалось обновить список пакетов"
+apt-get install -y -q --no-install-recommends $(cat /usr/share/voidos/packages.txt) >>$LOG 2>&1 || true
+
+if [ "${1:-}" != "--voidos" ]; then
+    p 40 "Обновление основы системы"
+    apt-get -o Dpkg::Options::=--force-confold full-upgrade -y -q >>$LOG 2>&1 || p 80 "Часть пакетов не обновилась (см. $LOG)"
+    apt-get autoremove -y -q >>$LOG 2>&1 || true
+fi
+
+p 85 "Применение настроек"
+[ -x /usr/libexec/voidos/post-update ] && /usr/libexec/voidos/post-update >>$LOG 2>&1
+p 100 "Готово"
+rm -rf "$TMP"

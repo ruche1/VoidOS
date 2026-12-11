@@ -1,0 +1,8 @@
+#!/bin/sh
+export XKB_DEFAULT_LAYOUT=us,ru
+export XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle
+if systemd-detect-virt -q; then
+  export WLR_RENDERER=pixman
+  export WLR_NO_HARDWARE_CURSORS=1
+fi
+exec cage -s -- /usr/bin/voidos-greeter

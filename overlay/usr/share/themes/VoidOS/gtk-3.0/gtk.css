@@ -1,0 +1,45 @@
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
+
+/* ---- VoidOS colours on top of Adwaita dark ---- */
+window, .background, dialog, messagedialog, assistant { background-color: #181A36; color: #ECEAF6; }
+.view, iconview, treeview.view, textview text, list, .content-view, stack, notebook > stack, scrolledwindow > viewport { background-color: #14162E; color: #ECEAF6; }
+label:disabled, .dim-label { color: #A9A4C8; }
+*:selected, .view:selected, iconview:selected, treeview.view:selected, list row:selected, selection, .view text selection, entry selection {
+  background-color: #FF9A5C; color: #2A1406; }
+.sidebar, placessidebar, placessidebar list, placessidebar row, .sidebar row, stacksidebar list, .thunar .sidebar { background-color: #1C1E40; color: #ECEAF6; }
+placessidebar row:selected, .sidebar row:selected, placessidebar row:selected label { background-color: rgba(255,154,92,0.20); color: #FFD2B0; }
+menubar, toolbar, .toolbar, headerbar, .titlebar, statusbar, actionbar { background-color: #1C1E40; color: #ECEAF6; border-color: rgba(255,255,255,0.06); background-image: none; box-shadow: none; }
+menu, .menu, .context-menu, popover, popover.background { background-color: #1C1E40; color: #ECEAF6; border: 1px solid rgba(255,255,255,0.10); }
+menu menuitem:hover, .menu menuitem:hover, modelbutton:hover { background-color: #FF9A5C; color: #2A1406; }
+entry { background-color: #0F1128; color: #ECEAF6; border-color: rgba(255,255,255,0.14); box-shadow: none; caret-color: #FF9A5C; }
+entry:focus { border-color: #FF9A5C; box-shadow: inset 0 0 0 1px #FF9A5C; }
+entry:disabled { background-color: #15172F; color: #A9A4C8; }
+button { background-image: none; background-color: rgba(255,255,255,0.08); color: #ECEAF6; border-color: rgba(255,255,255,0.10); box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }
+button:hover { background-color: rgba(255,255,255,0.14); }
+button:active, button:checked { background-color: rgba(255,154,92,0.28); }
+button.suggested-action { background-color: #FF9A5C; color: #2A1406; border-color: #FF9A5C; }
+button.flat, toolbar button, .toolbar button { background-color: transparent; border-color: transparent; }
+button.flat:hover, toolbar button:hover { background-color: rgba(255,255,255,0.10); }
+notebook { background-color: #14162E; border-color: rgba(255,255,255,0.08); }
+notebook > header { background-color: #1C1E40; border-color: rgba(255,255,255,0.08); }
+notebook > header tab { color: #A9A4C8; background: none; box-shadow: none; }
+notebook > header tab:hover { color: #ECEAF6; }
+notebook > header tab:checked { color: #ECEAF6; box-shadow: inset 0 -3px #FF9A5C; }
+frame > border, .frame { border-color: rgba(255,255,255,0.10); }
+separator { background-color: rgba(255,255,255,0.08); }
+scrollbar slider { background-color: rgba(255,255,255,0.25); }
+scrollbar, scrollbar trough { background-color: transparent; border: none; }
+progressbar progress, scale highlight, levelbar block.filled { background-color: #FF9A5C; border-color: #FF9A5C; }
+switch:checked { background-color: #FF9A5C; border-color: #FF9A5C; }
+checkbutton check:checked, radiobutton radio:checked, check:checked, radio:checked { background-color: #FF9A5C; border-color: #FF9A5C; color: #2A1406; }
+tooltip, tooltip.background { background-color: #1C1E40; color: #ECEAF6; border: 1px solid rgba(255,255,255,0.10); }
+infobar, .info { background-color: #2B2463; }
+.sidebar treeview.view:selected, .sidebar .view:selected, .sidebar treeview.view:selected:focus { background-color: rgba(255,154,92,0.22); color: #FFD2B0; }
+notebook, notebook > stack, notebook > stack > *, notebook > stack > * > viewport { background-color: #181A36; }
+notebook > header.top > tabs > tab:checked { box-shadow: inset 0 -3px #FF9A5C; }
+notebook > header.bottom > tabs > tab:checked { box-shadow: inset 0 3px #FF9A5C; }
+notebook > header.left > tabs > tab:checked { box-shadow: inset -3px 0 #FF9A5C; }
+notebook > header.right > tabs > tab:checked { box-shadow: inset 3px 0 #FF9A5C; }
+notebook > header > tabs > tab:hover:not(:checked) { box-shadow: inset 0 -3px rgba(255,154,92,0.35); }
+*:focus { outline-color: rgba(255,154,92,0.6); }
+notebook > stack:not(:only-child), notebook > header ~ stack, notebook.frame { background-color: #181A36; }

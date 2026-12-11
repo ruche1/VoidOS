@@ -1,0 +1,104 @@
+#!/bin/bash
+# VoidOS installer backend.
+# Usage: install-backend DISK LOGIN "FULL NAME" HOSTNAME   (password is read from stdin)
+# Prints "P <percent> <text>" for progress and "E <text>" on error.
+set -uo pipefail
+export LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
+
+DISK="$1"; LOGIN="$2"; FULL="$3"; HOST="${4:-voidos}"
+IFS= read -r PASS
+T=/mnt/voidos-target
+
+p() { echo "P $1 $2"; }
+fail() { echo "E $1"; cleanup; exit 1; }
+run() { "$@" >>/tmp/voidos-install.log 2>&1 || fail "Шаг не удался: $* (подробности в /tmp/voidos-install.log)"; }
+cleanup() {
+    sync
+    for m in run sys/firmware/efi/efivars sys proc dev/pts dev boot/efi; do umount "$T/$m" 2>/dev/null; done
+    umount "$T" 2>/dev/null
+}
+
+[ "$(id -u)" = 0 ] || fail "Нужны права администратора"
+[ -b "$DISK" ] || fail "Диск $DISK не найден"
+[[ "$LOGIN" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "Недопустимое имя пользователя"
+
+SQ="${VOIDOS_SQUASHFS:-}"
+if [ -z "$SQ" ]; then
+    for c in /cdrom/casper/filesystem.squashfs /run/live/medium/casper/filesystem.squashfs /media/cdrom/casper/filesystem.squashfs; do
+        [ -f "$c" ] && SQ="$c" && break
+    done
+fi
+[ -n "$SQ" ] || SQ=$(find / -xdev -maxdepth 4 -path '*/casper/filesystem.squashfs' 2>/dev/null | head -1)
+[ -f "$SQ" ] || fail "Не найден образ системы (filesystem.squashfs)"
+: > /tmp/voidos-install.log
+
+p 2 "Подготовка диска"
+cleanup
+for part in $(lsblk -lnpo NAME "$DISK" | tail -n +2); do umount "$part" 2>/dev/null; swapoff "$part" 2>/dev/null; done
+run wipefs -af "$DISK"
+run parted -s "$DISK" mklabel gpt \
+    mkpart bios 1MiB 2MiB set 1 bios_grub on \
+    mkpart efi fat32 2MiB 514MiB set 2 esp on \
+    mkpart root ext4 514MiB 100%
+partprobe "$DISK" 2>/dev/null; udevadm settle 2>/dev/null; sleep 2
+case "$DISK" in *[0-9]) PP="${DISK}p" ;; *) PP="$DISK" ;; esac
+EFI="${PP}2"; ROOT="${PP}3"
+for i in 1 2 3 4 5; do [ -b "$ROOT" ] && break; sleep 1; done
+[ -b "$ROOT" ] || fail "Не появился раздел $ROOT"
+
+p 5 "Форматирование"
+run mkfs.vfat -F32 -n VOIDEFI "$EFI"
+run mkfs.ext4 -F -q -L VoidOS "$ROOT"
+mkdir -p "$T"
+run mount "$ROOT" "$T"
+mkdir -p "$T/boot/efi"
+[ -n "${VOIDOS_SKIP_EFI:-}" ] || run mount "$EFI" "$T/boot/efi"
+
+p 8 "Копирование системы"
+unsquashfs -f -percentage -d "$T" "$SQ" 2>>/tmp/voidos-install.log | while read -r pct; do
+    case "$pct" in ''|*[!0-9]*) continue ;; esac
+    echo "P $((8 + pct * 72 / 100)) Копирование системы — ${pct}%"
+done
+[ -x "$T/usr/bin/bash" ] || fail "Не удалось скопировать систему"
+
+p 81 "Настройка системы"
+for m in dev dev/pts proc sys run; do mkdir -p "$T/$m"; mount --bind "/$m" "$T/$m"; done
+[ -d /sys/firmware/efi/efivars ] && mount --bind /sys/firmware/efi/efivars "$T/sys/firmware/efi/efivars" 2>/dev/null
+U_ROOT=$(blkid -s UUID -o value "$ROOT"); U_EFI=$(blkid -s UUID -o value "$EFI")
+cat > "$T/etc/fstab" <<EOF
+# VoidOS
+UUID=$U_ROOT  /          ext4  errors=remount-ro  0 1
+UUID=$U_EFI   /boot/efi  vfat  umask=0077         0 1
+EOF
+echo "$HOST" > "$T/etc/hostname"
+printf '127.0.0.1 localhost\n127.0.1.1 %s\n' "$HOST" > "$T/etc/hosts"
+rm -f "$T/etc/casper.conf" "$T/usr/share/applications/voidos-installer.desktop"
+
+p 84 "Создание пользователя"
+GROUPS_OK=$(for g in sudo adm audio video plugdev netdev render input; do chroot "$T" getent group "$g" >/dev/null && printf '%s,' "$g"; done)
+run chroot "$T" useradd -m -s /bin/bash -c "$FULL" -G "${GROUPS_OK%,}" "$LOGIN"
+echo "$LOGIN:$PASS" | chroot "$T" chpasswd >>/tmp/voidos-install.log 2>&1 || fail "Не удалось задать пароль"
+
+p 87 "Удаление live-компонентов"
+chroot "$T" dpkg --purge casper user-setup >>/tmp/voidos-install.log 2>&1 || true
+
+p 90 "Установка загрузчика"
+sed -i -e 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="VoidOS"/' \
+       -e 's/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=menu/' \
+       -e 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' \
+       -e 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"/' "$T/etc/default/grub"
+grep -q '^GRUB_DISABLE_OS_PROBER' "$T/etc/default/grub" || echo 'GRUB_DISABLE_OS_PROBER=true' >> "$T/etc/default/grub"
+run chroot "$T" update-initramfs -u -k all
+run chroot "$T" grub-install --target=i386-pc "$DISK"
+[ -n "${VOIDOS_SKIP_EFI:-}" ] || run chroot "$T" grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram
+if [ -z "${VOIDOS_SKIP_EFI:-}" ] && [ -d /sys/firmware/efi ]; then
+    chroot "$T" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=VoidOS >>/tmp/voidos-install.log 2>&1 || true
+fi
+run chroot "$T" update-grub
+# make sure the kernel finds the root partition by UUID (device names can differ after reboot)
+sed -i "s#root=$ROOT #root=UUID=$U_ROOT #g; s#root=$ROOT\$#root=UUID=$U_ROOT#g" "$T/boot/grub/grub.cfg"
+
+p 98 "Завершение"
+cleanup
+p 100 "Готово"
+exit 0
