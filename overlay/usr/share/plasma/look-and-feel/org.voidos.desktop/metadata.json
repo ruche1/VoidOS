@@ -1,0 +1,12 @@
+{
+  "KPackageStructure": "Plasma/LookAndFeel",
+  "KPlugin": {
+    "Authors": [{"Name": "VoidOS"}],
+    "Description": "Оформление VoidOS",
+    "Id": "org.voidos.desktop",
+    "License": "GPL",
+    "Name": "VoidOS",
+    "Version": "0.4"
+  },
+  "X-Plasma-APIVersion": "2"
+}

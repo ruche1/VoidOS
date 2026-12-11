@@ -1,0 +1,22 @@
+[General]
+ColorScheme=VoidOSDark
+AccentColor=255,154,92
+font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Inter,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Inter,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+fixed=JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+TerminalApplication=konsole
+BrowserApplication=voidos-browser.desktop
+
+[WM]
+activeFont=Inter,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1
+
+[Icons]
+Theme=VoidOS
+
+[KDE]
+LookAndFeelPackage=org.voidos.desktop
+widgetStyle=Breeze
+SingleClick=false
+AnimationDurationFactor=0.8

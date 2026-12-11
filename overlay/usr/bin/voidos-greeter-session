@@ -5,4 +5,5 @@ if systemd-detect-virt -q; then
   export WLR_RENDERER=pixman
   export WLR_NO_HARDWARE_CURSORS=1
 fi
+exec 2>/tmp/voidos-greeter.log
 exec cage -s -- /usr/bin/voidos-greeter

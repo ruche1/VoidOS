@@ -1,0 +1,13 @@
+#!/bin/sh
+# voidos-theme dark|light|toggle — switch the whole desktop between «Космос» and «Рассвет»
+cur=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme 2>/dev/null)
+mode=${1:-toggle}
+if [ "$mode" = toggle ]; then
+  [ "$cur" = VoidOSLight ] && mode=dark || mode=light
+fi
+if [ "$mode" = light ]; then scheme=VoidOSLight; gtk=prefer-light; else scheme=VoidOSDark; gtk=prefer-dark; fi
+plasma-apply-colorscheme "$scheme" >/dev/null 2>&1
+gsettings set org.gnome.desktop.interface color-scheme "$gtk" 2>/dev/null
+# GTK3 apps (our store, browser) read this
+kwriteconfig6 --file gtk-3.0/settings.ini --group Settings --key gtk-application-prefer-dark-theme $([ $mode = dark ] && echo true || echo false)
+echo "$mode"

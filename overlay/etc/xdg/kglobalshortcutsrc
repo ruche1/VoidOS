@@ -1,0 +1,8 @@
+[services][org.kde.krunner.desktop]
+_launch=Meta+Space	Alt+Space	Search
+
+[services][org.kde.konsole.desktop]
+_launch=Meta+Return	Ctrl+Alt+T
+
+[services][org.kde.dolphin.desktop]
+_launch=Meta+E

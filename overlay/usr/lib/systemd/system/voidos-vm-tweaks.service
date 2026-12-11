@@ -1,0 +1,12 @@
+[Unit]
+Description=VoidOS: turn off sleep inside virtual machines (it freezes VirtualBox)
+DefaultDependencies=no
+Before=systemd-logind.service
+ConditionVirtualization=vm
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'mkdir -p /run/systemd/sleep.conf.d && printf "[Sleep]\\nAllowSuspend=no\\nAllowHibernation=no\\nAllowHybridSleep=no\\nAllowSuspendThenHibernate=no\\n" > /run/systemd/sleep.conf.d/voidos-vm.conf'
+
+[Install]
+WantedBy=multi-user.target

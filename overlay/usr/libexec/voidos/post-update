@@ -2,7 +2,7 @@
 # Re-apply VoidOS settings after an update
 VER=$(cat /usr/share/voidos/version 2>/dev/null || echo 0)
 rm -f /etc/os-release
-printf 'PRETTY_NAME="VoidOS %s"\nNAME="VoidOS"\nVERSION_ID="%s"\nVERSION="%s"\nID=voidos\nID_LIKE="ubuntu debian"\nUBUNTU_CODENAME=noble\n' "$VER" "$VER" "$VER" > /etc/os-release
+printf 'PRETTY_NAME="VoidOS %s"\nNAME="VoidOS"\nVERSION_ID="%s"\nVERSION="%s"\nID=voidos\nID_LIKE="ubuntu debian"\nUBUNTU_CODENAME=resolute\n' "$VER" "$VER" "$VER" > /etc/os-release
 /usr/lib/x86_64-linux-gnu/glib-2.0/glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null
 gtk-update-icon-cache -f -q /usr/share/icons/VoidOS 2>/dev/null
 # DNS through systemd-resolved
@@ -11,8 +11,12 @@ if [ -e /run/systemd/resolve/stub-resolv.conf ] && [ ! -L /etc/resolv.conf ]; th
 fi
 systemctl enable --now systemd-resolved 2>/dev/null
 # live components must not stay on an installed system
-if ! grep -q 'boot=casper' /proc/cmdline; then
-    rm -f /usr/share/applications/voidos-installer.desktop
+if [ ! -e /etc/casper.conf ] && ! grep -q 'boot=casper' /proc/cmdline; then
+    rm -f /usr/share/applications/voidos-installer.desktop "/etc/skel/Рабочий стол/voidos-installer.desktop"
+    for h in /home/*; do rm -f "$h/Рабочий стол/voidos-installer.desktop"; done
 fi
 update-alternatives --set default.plymouth /usr/share/plymouth/themes/voidos/voidos.plymouth >/dev/null 2>&1
+systemctl enable voidos-vm-tweaks.service 2>/dev/null
+# KDE caches for the VoidOS look
+command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 --global >/dev/null 2>&1
 exit 0

@@ -1,0 +1,10 @@
+[Greeter]
+WallpaperPlugin=org.kde.image
+
+[Greeter][Wallpaper][org.kde.image][General]
+Image=file:///usr/share/voidos/wallpaper.png
+
+[Daemon]
+Autolock=false
+LockOnResume=false
+Timeout=0

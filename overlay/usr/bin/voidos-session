@@ -1,16 +1,18 @@
 #!/bin/sh
-# Start a VoidOS desktop session
-export XDG_CURRENT_DESKTOP=VoidOS:wlroots
-export XDG_SESSION_DESKTOP=voidos
+# Start a VoidOS desktop session (KWin + Plasma shell, VoidOS look)
 export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=KDE
+export XDG_SESSION_DESKTOP=KDE
+export KDE_FULL_SESSION=true
 export MOZ_ENABLE_WAYLAND=1
-export QT_QPA_PLATFORM="wayland;xcb"
-export ADW_DEBUG_COLOR_SCHEME=prefer-dark
-export XKB_DEFAULT_LAYOUT=us,ru
-export XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle
 export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share"
-if systemd-detect-virt -q; then
-  export WLR_RENDERER=pixman
-  export WLR_NO_HARDWARE_CURSORS=1
+# first login: apply the VoidOS look-and-feel package once
+if [ ! -f "$HOME/.config/voidos-lnf-applied" ]; then
+  mkdir -p "$HOME/.config"
+  touch "$HOME/.config/voidos-lnf-applied"
+  export VOIDOS_FIRST_LOGIN=1
 fi
-exec labwc
+if command -v dbus-run-session >/dev/null && [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
+  exec dbus-run-session startplasma-wayland
+fi
+exec startplasma-wayland

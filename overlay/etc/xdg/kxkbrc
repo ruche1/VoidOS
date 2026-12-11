@@ -1,0 +1,6 @@
+[Layout]
+LayoutList=us,ru
+DisplayNames=EN,RU
+Options=grp:alt_shift_toggle
+ResetOldOptions=true
+Use=true
