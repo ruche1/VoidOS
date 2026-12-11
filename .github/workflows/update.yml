@@ -1,0 +1,27 @@
+name: Build VoidOS update
+
+on:
+  push:
+    branches: [main]
+    paths: ['overlay/**', 'tools/**', '.github/workflows/update.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q jq
+      - name: Build update package
+        run: bash tools/make-update.sh "$(git log -1 --pretty=%s)"
+      - name: Publish update
+        run: |
+          git config user.name "VoidOS bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates/
+          git commit -m "Пакет обновления VoidOS $(cat overlay/usr/share/voidos/version)" || exit 0
+          git push
