@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Новая вкладка</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0A0E1F; color: #ECEAF6; font-family: Inter, sans-serif; overflow: hidden; }
+  .bg { position: fixed; inset: 0; width: 100%; height: 100%; }
+  main { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding-bottom: 8vh; box-sizing: border-box; }
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .brand h1 { margin: 0; font-size: 46px; font-weight: 800; letter-spacing: -1px; }
+  form { width: min(560px, 86vw); }
+  input { width: 100%; box-sizing: border-box; height: 52px; border-radius: 26px; border: 1.5px solid #FF9A5C; background: rgba(0,0,0,0.30); color: #ECEAF6; padding: 0 22px; font: inherit; font-size: 16px; outline: none; }
+  input::placeholder { color: #A9A4C8; }
+  .tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+  .tiles a { width: 112px; height: 92px; border-radius: 16px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.08); color: #ECEAF6; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 13px; font-weight: 600; }
+  .tiles a:hover { background: rgba(255,255,255,0.13); }
+  .tiles span { width: 36px; height: 36px; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; }
+  .note { position: absolute; bottom: 22px; font-size: 12px; color: #8A85AD; }
+</style>
+</head>
+<body>
+<svg class="bg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <circle cx="1180" cy="200" r="300" fill="#151A3A"/>
+  <path d="M0 640 C 320 560, 540 740, 860 650 S 1240 520, 1440 610 L1440 900 L0 900 Z" fill="#141B3D"/>
+  <path d="M0 690 C 300 610, 520 790, 820 700 S 1220 560, 1440 650" fill="none" stroke="#FF9A5C" stroke-opacity="0.4" stroke-width="2"/>
+  <path d="M0 760 C 280 700, 600 840, 900 760 S 1260 690, 1440 740 L1440 900 L0 900 Z" fill="#2A2156"/>
+  <g fill="#C9C4F0"><circle cx="120" cy="420" r="1.2"/><circle cx="340" cy="90" r="1"/><circle cx="610" cy="130" r="1.4"/><circle cx="1400" cy="120" r="1.2"/><circle cx="1300" cy="380" r="1"/><circle cx="470" cy="300" r="1"/></g>
+</svg>
+<main>
+  <div class="brand">
+    <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 0 1 9 9" stroke="#FF9A5C"/><path d="M21 12a9 9 0 0 1-9 9" stroke="#8E7CFF"/><path d="M12 21a9 9 0 0 1-9-9" stroke="#FF9A5C"/><path d="M3 12a9 9 0 0 1 9-9" stroke="#8E7CFF"/><circle cx="12" cy="12" r="3" fill="#ECEAF6" stroke="none"/></svg>
+    <h1>VoidOS</h1>
+  </div>
+  <form action="https://duckduckgo.com/" method="get">
+    <input name="q" placeholder="Искать в Пустоте или ввести адрес" autofocus aria-label="Поиск">
+  </form>
+  <div class="tiles">
+    <a href="https://www.youtube.com"><span style="background:#C9423F">▶</span>YouTube</a>
+    <a href="https://ru.wikipedia.org"><span style="background:#4B5466">W</span>Википедия</a>
+    <a href="https://github.com"><span style="background:#2E3A52">G</span>GitHub</a>
+    <a href="https://discord.com/app"><span style="background:#8E7CFF">D</span>Discord</a>
+    <a href="https://web.telegram.org"><span style="background:#2F7FD8">T</span>Telegram</a>
+  </div>
+  <div class="note">Поиск через DuckDuckGo</div>
+</main>
+</body>
+</html>

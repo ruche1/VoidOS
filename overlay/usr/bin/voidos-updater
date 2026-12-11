@@ -1,0 +1,176 @@
+#!/usr/bin/python3
+# VoidOS Update Center
+import json, subprocess, threading, urllib.request
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
+
+SHARE = '/usr/share/voidos'
+
+CSS = b"""
+* { font-family: Inter, sans-serif; }
+window.updater { background: #14162E; color: #ECEAF6; }
+.page { padding: 34px 40px; }
+.h1 { font-size: 26px; font-weight: 800; color: #ECEAF6; }
+.text { font-size: 14px; color: #CFCBE6; }
+.small { font-size: 12px; color: #A9A4C8; }
+.card { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 16px 18px; }
+.cardtitle { font-size: 15px; font-weight: 700; color: #ECEAF6; }
+.badge { background: #FF9A5C; color: #2A1406; border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
+button.primary { background: #FF9A5C; border: none; box-shadow: none; border-radius: 12px; min-height: 42px; padding: 0 26px; }
+button.primary label { color: #2A1406; font-weight: 700; }
+button.primary:hover { background: #FFB07A; }
+button.primary:disabled { opacity: 0.45; }
+button.ghost { background: rgba(255,255,255,0.08); border: none; box-shadow: none; border-radius: 12px; min-height: 42px; padding: 0 22px; }
+button.ghost label { color: #ECEAF6; }
+progressbar trough { background: rgba(255,255,255,0.10); border-radius: 4px; min-height: 8px; }
+progressbar progress { background: #FF9A5C; border-radius: 4px; min-height: 8px; }
+"""
+
+
+def current_version():
+    try:
+        return open(f'{SHARE}/version').read().strip()
+    except Exception:
+        return '0'
+
+
+def vtuple(v):
+    return tuple(int(x) if x.isdigit() else 0 for x in v.replace('-', '.').split('.'))
+
+
+def fetch_latest():
+    url = open(f'{SHARE}/update-url').read().strip()
+    with urllib.request.urlopen(url, timeout=20) as r:
+        return json.loads(r.read().decode())
+
+
+def is_live():
+    return 'boot=casper' in open('/proc/cmdline').read()
+
+
+def lbl(text, cls, **kw):
+    l = Gtk.Label(label=text, xalign=0, wrap=True, **kw)
+    l.get_style_context().add_class(cls)
+    return l
+
+
+class Updater(Gtk.Window):
+    def __init__(self):
+        super().__init__(title='Обновления VoidOS')
+        self.set_default_size(720, 560)
+        self.get_style_context().add_class('updater')
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        box.get_style_context().add_class('page')
+        self.add(box)
+        head = Gtk.Box(spacing=14)
+        head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(f'{SHARE}/logo.svg', 40, 40)), False, False, 0)
+        hv = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        hv.pack_start(lbl('Обновления', 'h1'), False, False, 0)
+        hv.pack_start(lbl(f'Установлена VoidOS {current_version()}', 'small'), False, False, 0)
+        head.pack_start(hv, False, False, 0)
+        box.pack_start(head, False, False, 0)
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        card.get_style_context().add_class('card')
+        row = Gtk.Box(spacing=10)
+        self.title = lbl('Проверяю обновления…', 'cardtitle')
+        row.pack_start(self.title, False, False, 0)
+        self.badge = Gtk.Label(label='')
+        self.badge.get_style_context().add_class('badge')
+        row.pack_start(self.badge, False, False, 0)
+        card.pack_start(row, False, False, 0)
+        self.notes = lbl('', 'text')
+        card.pack_start(self.notes, False, False, 0)
+        box.pack_start(card, False, False, 0)
+
+        box.pack_start(lbl('Будут обновлены: оболочка VoidOS (панель, магазин, браузер, тема), основа системы и приложения из Магазина.', 'small'), False, False, 0)
+        self.pbar = Gtk.ProgressBar()
+        box.pack_start(self.pbar, False, False, 6)
+        self.status = lbl('', 'text')
+        box.pack_start(self.status, False, False, 0)
+
+        btns = Gtk.Box(spacing=10)
+        self.reboot = Gtk.Button(label='Перезагрузить')
+        self.reboot.get_style_context().add_class('ghost')
+        self.reboot.connect('clicked', lambda *_: subprocess.Popen(['systemctl', 'reboot']))
+        btns.pack_start(self.reboot, False, False, 0)
+        self.go = Gtk.Button(label='Обновить всё')
+        self.go.get_style_context().add_class('primary')
+        self.go.connect('clicked', self.start)
+        btns.pack_end(self.go, False, False, 0)
+        box.pack_end(btns, False, False, 0)
+        self.show_all()
+        self.badge.hide()
+        self.reboot.hide()
+        if is_live():
+            self.go.set_sensitive(False)
+            self.status.set_text('В live-режиме обновления не сохраняются. Сначала установите VoidOS на диск.')
+        threading.Thread(target=self.check, daemon=True).start()
+
+    def check(self):
+        try:
+            data = fetch_latest()
+            new = data.get('version', '0')
+            if vtuple(new) > vtuple(current_version()):
+                GLib.idle_add(self.show_update, new, data.get('notes', ''))
+            else:
+                GLib.idle_add(self.show_update, None, 'Оболочка VoidOS последней версии. Кнопка ниже обновит основу системы и приложения.')
+        except Exception:
+            GLib.idle_add(self.show_update, None, 'Не удалось связаться с сервером обновлений. Проверьте интернет.')
+
+    def show_update(self, new, notes):
+        if new:
+            self.title.set_text(f'Доступна VoidOS {new}')
+            self.badge.set_text('Новое')
+            self.badge.show()
+        else:
+            self.title.set_text('Новых версий VoidOS нет')
+        self.notes.set_text(notes)
+
+    def start(self, *_):
+        self.go.set_sensitive(False)
+
+        def work():
+            p = subprocess.Popen(['pkexec', '/usr/libexec/voidos/system-update', '--all'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            err = None
+            for line in p.stdout:
+                line = line.rstrip('\n')
+                if line.startswith('P '):
+                    _, pct, text = line.split(' ', 2)
+                    GLib.idle_add(self.progress, int(pct) / 100 * 0.9, text)
+                elif line.startswith('E '):
+                    err = line[2:]
+            rc = p.wait()
+            if rc != 0 or err:
+                GLib.idle_add(self.finish, 'Ошибка: ' + (err or ('нет прав администратора' if rc in (126, 127) else f'код {rc}')))
+                return
+            GLib.idle_add(self.progress, 0.92, 'Обновление приложений из Магазина')
+            subprocess.run(['flatpak', 'update', '--user', '-y', '--noninteractive'], capture_output=True)
+            GLib.idle_add(self.finish, None)
+        threading.Thread(target=work, daemon=True).start()
+
+    def progress(self, frac, text):
+        self.pbar.set_fraction(frac)
+        self.status.set_text(text)
+
+    def finish(self, err):
+        if err:
+            self.status.set_text(err + '\nПодробности: /var/log/voidos-update.log')
+            self.go.set_sensitive(True)
+        else:
+            self.pbar.set_fraction(1)
+            self.status.set_text('Всё обновлено. Перезагрузите компьютер, чтобы изменения вступили в силу.')
+            self.reboot.show()
+            self.title.set_text(f'Установлена VoidOS {current_version()}')
+            self.badge.hide()
+
+
+if __name__ == '__main__':
+    Gtk.Settings.get_default().set_property('gtk-application-prefer-dark-theme', True)
+    prov = Gtk.CssProvider()
+    prov.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
+    w = Updater()
+    w.connect('destroy', Gtk.main_quit)
+    Gtk.main()
