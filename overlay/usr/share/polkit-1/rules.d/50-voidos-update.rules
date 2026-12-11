@@ -1,0 +1,6 @@
+// Administrators (group sudo) at the local, active session may update VoidOS without a password prompt.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.voidos.update" && subject.isInGroup("sudo") && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});

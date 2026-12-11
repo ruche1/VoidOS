@@ -1,0 +1,18 @@
+#!/bin/bash
+# Re-apply VoidOS settings after an update
+VER=$(cat /usr/share/voidos/version 2>/dev/null || echo 0)
+rm -f /etc/os-release
+printf 'PRETTY_NAME="VoidOS %s"\nNAME="VoidOS"\nVERSION_ID="%s"\nVERSION="%s"\nID=voidos\nID_LIKE="ubuntu debian"\nUBUNTU_CODENAME=noble\n' "$VER" "$VER" "$VER" > /etc/os-release
+/usr/lib/x86_64-linux-gnu/glib-2.0/glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null
+gtk-update-icon-cache -f -q /usr/share/icons/VoidOS 2>/dev/null
+# DNS through systemd-resolved
+if [ -e /run/systemd/resolve/stub-resolv.conf ] && [ ! -L /etc/resolv.conf ]; then
+    ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+fi
+systemctl enable --now systemd-resolved 2>/dev/null
+# live components must not stay on an installed system
+if ! grep -q 'boot=casper' /proc/cmdline; then
+    rm -f /usr/share/applications/voidos-installer.desktop
+fi
+update-alternatives --set default.plymouth /usr/share/plymouth/themes/voidos/voidos.plymouth >/dev/null 2>&1
+exit 0

@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core><gap>8</gap></core>
+  <placement><policy>center</policy></placement>
+  <theme>
+    <name>VoidOS</name>
+    <cornerRadius>12</cornerRadius>
+    <font place="ActiveWindow"><name>Inter</name><size>10</size><weight>bold</weight></font>
+    <font place="InactiveWindow"><name>Inter</name><size>10</size><weight>bold</weight></font>
+    <font place="MenuItem"><name>Inter</name><size>10</size></font>
+    <font place="OnScreenDisplay"><name>Inter</name><size>11</size></font>
+  </theme>
+  <keyboard>
+    <default />
+    <keybind key="W-space"><action name="Execute" command="pkill -USR1 -f voidos-shell" /></keybind>
+    <keybind key="W-d"><action name="Execute" command="pkill -USR1 -f voidos-shell" /></keybind>
+    <keybind key="W-Return"><action name="Execute" command="foot" /></keybind>
+    <keybind key="W-e"><action name="Execute" command="thunar" /></keybind>
+    <keybind key="W-q"><action name="Close" /></keybind>
+    <keybind key="W-Up"><action name="ToggleMaximize" /></keybind>
+  </keyboard>
+  <libinput>
+    <device category="touchpad"><tap>yes</tap><naturalScroll>yes</naturalScroll></device>
+  </libinput>
+</labwc_config>

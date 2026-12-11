@@ -1,0 +1,11 @@
+[org.gnome.desktop.interface]
+icon-theme='VoidOS'
+gtk-theme='VoidOS'
+color-scheme='prefer-dark'
+font-name='Inter 10'
+document-font-name='Inter 10'
+monospace-font-name='JetBrains Mono 10'
+cursor-theme='Adwaita'
+
+[org.gnome.desktop.wm.preferences]
+button-layout=':minimize,maximize,close'

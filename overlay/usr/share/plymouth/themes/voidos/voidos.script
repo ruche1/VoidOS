@@ -1,0 +1,66 @@
+Window.SetBackgroundTopColor(0.027, 0.039, 0.090);
+Window.SetBackgroundBottomColor(0.027, 0.039, 0.090);
+W = Window.GetWidth();
+H = Window.GetHeight();
+
+logo.image = Image("logo.png");
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetPosition(W / 2 - logo.image.GetWidth() / 2, H / 2 - 230, 1);
+
+word.image = Image("wordmark.png");
+word.sprite = Sprite(word.image);
+word.sprite.SetPosition(W / 2 - word.image.GetWidth() / 2, H / 2 - 10, 1);
+
+track.image = Image("track.png");
+track.sprite = Sprite(track.image);
+track.sprite.SetPosition(W / 2 - 140, H / 2 + 90, 1);
+
+bar.image = Image("bar.png");
+bar.sprite = Sprite();
+bar.sprite.SetPosition(W / 2 - 140, H / 2 + 90, 2);
+
+status.image = Image("status.png");
+status.sprite = Sprite(status.image);
+status.sprite.SetPosition(W / 2 - status.image.GetWidth() / 2, H / 2 + 112, 1);
+
+hint.image = Image("hint.png");
+hint.sprite = Sprite(hint.image);
+hint.sprite.SetPosition(W / 2 - hint.image.GetWidth() / 2, H - 60, 1);
+
+real = 0;
+shown = 0;
+ticks = 0;
+
+fun progress_cb(duration, progress) {
+  global.real = progress;
+}
+Plymouth.SetBootProgressFunction(progress_cb);
+
+fun repaint(op) {
+  Window.SetBackgroundTopColor(0.027, 0.039, 0.090);
+  Window.SetBackgroundBottomColor(0.027, 0.039, 0.090);
+  logo.sprite.SetOpacity(op);
+  word.sprite.SetOpacity(op);
+  track.sprite.SetOpacity(op);
+  status.sprite.SetOpacity(op);
+  hint.sprite.SetOpacity(op);
+}
+
+fun refresh_cb() {
+  global.ticks = global.ticks + 1;
+  if (global.ticks % 40 == 0) repaint(1);
+  if (global.ticks % 40 == 20) repaint(0.999);
+  target = global.ticks / 1500;
+  if (global.real > target) target = global.real;
+  if (target > 0.97) target = 0.97;
+  if (target > global.shown) global.shown = global.shown + (target - global.shown) * 0.1;
+  w = Math.Int(280 * global.shown);
+  if (w < 2) w = 2;
+  bar.sprite.SetImage(bar.image.Scale(w, 4));
+}
+Plymouth.SetRefreshFunction(refresh_cb);
+
+fun quit_cb() {
+  bar.sprite.SetImage(bar.image);
+}
+Plymouth.SetQuitFunction(quit_cb);
