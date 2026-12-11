@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Generate VoidOS SVG icons into an overlay tree: line icons, folder icons, window buttons."""
+import os, shutil, sys
+
+ROOT = sys.argv[1] if len(sys.argv) > 1 else 'overlay'
+ICONS = os.path.join(ROOT, 'usr/share/voidos/icons')
+PLACES = os.path.join(ROOT, 'usr/share/icons/VoidOS/scalable/places')
+OB = os.path.join(ROOT, 'usr/share/themes/VoidOS/openbox-3')
+for d in (ICONS, PLACES, OB):
+    os.makedirs(d, exist_ok=True)
+
+I = {
+    'files': 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+    'web': 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18',
+    'pulse': 'M3 12h4l3-7 4 14 3-7h4',
+    'calc': 'M5 3h14v18H5zM8 7h8M8 12h2M14 12h2M8 16h2M14 16h2',
+    'gear': 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
+    'term': 'M4 6l6 6-6 6M12 18h8',
+    'notes': 'M6 3h9l4 4v14H6zM9 12h7M9 16h5',
+    'store': 'M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0',
+    'wifi': 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M11 19a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
+    'power': 'M12 3v9M6.3 7a8 8 0 1 0 11.4 0',
+    'search': 'M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-4-4',
+    'volume': 'M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
+    'chat': 'M4 5h11v8H9l-3 3v-3H4zM15 9h5v8h-2v3l-3-3h-5v-2',
+    'arrow': 'M5 12h14M13 6l6 6-6 6',
+    'moon': 'M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z',
+    'reboot': 'M20 12a8 8 0 1 1-3-6.2M20 4v5h-5',
+    'logout': 'M10 4H5v16h5M14 8l4 4-4 4M18 12H9',
+    'download': 'M12 4v11M7 10l5 5 5-5M5 20h14',
+    'home': 'M3 11l9-7 9 7v9h-6v-6H9v6H3z',
+    'game': 'M6 9h12a4 4 0 0 1 0 8c-2 0-3-2-6-2s-4 2-6 2a4 4 0 0 1 0-8zM8 11v4M6 13h4',
+    'music': 'M9 18V5l11-2v13M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0M14 16a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+    'work': 'M4 7h16v12H4zM9 7V4h6v3',
+    'brush': 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3',
+    'code': 'M8 7l-5 5 5 5M16 7l5 5-5 5',
+    'plane': 'M21 4L3 11l6 2 2 6 3-4 5 4z',
+    'record': 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0',
+}
+COLORS = {'w': '#ECEAF6', 'o': '#FF9A5C', 'v': '#8E7CFF', 'd': '#2A1406'}
+for n, d in I.items():
+    for ck, c in COLORS.items():
+        with open(f'{ICONS}/{n}-{ck}.svg', 'w') as f:
+            f.write(f'<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="{c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{d}"/></svg>')
+
+G = {'documents': 'M26 30h12M26 36h12M26 42h8', 'download': 'M32 28v14M26 36l6 6 6-6',
+     'music': 'M29 44a3 3 0 1 1 0-1V30l10-2v12', 'pictures': 'M24 44l6-7 4 4 3-3 5 6zM36 32a2 2 0 1 0 0.1 0',
+     'videos': 'M26 30h10v12H26zM36 34l6-3v10l-6-3', 'templates': 'M27 29h10v14H27zM30 34h4',
+     'publicshare': 'M28 36a3 3 0 1 0 0.1 0M38 30a3 3 0 1 0 0.1 0M38 42a3 3 0 1 0 0.1 0M30 35l6-3M30 37l6 3',
+     'desktop': 'M24 30h16v10H24zM29 44h6', 'remote': 'M24 36h16M32 28a10 10 0 0 1 0 16a10 10 0 0 1 0-16',
+     'home': 'M24 36l8-7 8 7v8h-5v-5h-6v5h-5z'}
+
+
+def folder(back, front, g):
+    p = f'<path d="{g}" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' if g else ''
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">'
+            f'<path d="M6 14a4 4 0 0 1 4-4h14l5 5h25a4 4 0 0 1 4 4v30a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="{back}"/>'
+            f'<path d="M6 22a4 4 0 0 1 4-4h44a4 4 0 0 1 4 4v27a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="{front}"/>{p}</svg>')
+
+
+V, O = ('#5B4BC4', '#8E7CFF'), ('#C9673A', '#FF9A5C')
+FOLDERS = {'folder': (V, ''), 'inode-directory': (V, ''), 'folder-open': (V, ''), 'folder-documents': (V, G['documents']),
+           'folder-download': (O, G['download']), 'folder-music': (V, G['music']), 'folder-pictures': (V, G['pictures']),
+           'folder-videos': (V, G['videos']), 'folder-templates': (V, G['templates']), 'folder-publicshare': (V, G['publicshare']),
+           'folder-desktop': (V, G['desktop']), 'user-desktop': (V, G['desktop']), 'folder-remote': (V, G['remote']),
+           'user-home': (O, G['home']), 'folder-home': (O, G['home'])}
+for n, (c, g) in FOLDERS.items():
+    with open(f'{PLACES}/{n}.svg', 'w') as f:
+        f.write(folder(c[0], c[1], g))
+
+
+def dot(name, color, r):
+    with open(f'{OB}/{name}', 'w') as f:
+        f.write(f'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="{r}" fill="{color}"/></svg>\n')
+
+
+for s in ('active', 'inactive'):
+    c, v, g = ('#FF9A5C', '#8E7CFF', '#6A6790') if s == 'active' else ('#4A4870',) * 3
+    dot(f'close-{s}.svg', c, 6.5); dot(f'iconify-{s}.svg', v, 6.5); dot(f'max-{s}.svg', g, 6.5); dot(f'max_toggled-{s}.svg', g, 6.5)
+    dot(f'close_hover-{s}.svg', '#FFB07A', 7.5); dot(f'iconify_hover-{s}.svg', '#A99BFF', 7.5)
+    dot(f'max_hover-{s}.svg', '#8A87B0', 7.5); dot(f'max_toggled_hover-{s}.svg', '#8A87B0', 7.5)
+    shutil.copy(os.path.join(ROOT, 'usr/share/voidos/logo.svg'), f'{OB}/menu-{s}.svg')
+print('icons generated in', ROOT)
