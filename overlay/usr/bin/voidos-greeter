@@ -11,6 +11,11 @@ MONTHS = ['января', 'февраля', 'марта', 'апреля', 'ма�
 SESSION = ['/usr/bin/voidos-session']
 
 CSS = b"""
+.pill { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); border-radius: 999px;
+        padding: 6px 14px; color: #ECEAF6; box-shadow: none; }
+.pill:hover { background: rgba(255,255,255,0.16); }
+.pill.armed { background: rgba(255,154,92,0.30); border-color: #FF9A5C; }
+
 * { font-family: Inter, sans-serif; color: #ECEAF6; }
 .clock { font-size: 104px; font-weight: 300; }
 .date { font-size: 18px; color: #CFCBE6; }
@@ -145,19 +150,40 @@ class Greeter(Gtk.Window):
         bl.get_style_context().add_class('brand')
         brand.pack_start(bl, False, False, 0)
         bottom.pack_start(brand, False, False, 0)
-        for tip, ic, cmd in (('Выключение', 'power', ['systemctl', 'poweroff']),
-                             ('Перезагрузка', 'reboot', ['systemctl', 'reboot']),
-                             ('Сон', 'moon', ['systemctl', 'suspend'])):
+        actions = [('Выключить', 'power', ['systemctl', 'poweroff']),
+                   ('Перезагрузить', 'reboot', ['systemctl', 'reboot'])]
+        # sleep is unreliable inside virtual machines (it froze VirtualBox), so offer it only on real hardware
+        if subprocess.run(['systemd-detect-virt', '-q']).returncode != 0:
+            actions.append(('Сон', 'moon', ['systemctl', 'suspend']))
+        for label, ic, cmd in reversed(actions):
             b = Gtk.Button()
-            b.set_tooltip_text(tip)
-            b.get_style_context().add_class('round')
-            b.add(svg(f'{SHARE}/icons/{ic}-w.svg', 18))
-            b.connect('clicked', lambda _b, c=cmd: subprocess.Popen(c))
+            b.get_style_context().add_class('pill')
+            hb = Gtk.Box(spacing=8)
+            hb.pack_start(svg(f'{SHARE}/icons/{ic}-w.svg', 16), False, False, 0)
+            hb.pack_start(Gtk.Label(label=label), False, False, 0)
+            b.add(hb)
+            b.connect('clicked', self.confirm_power, label, cmd)
             bottom.pack_end(b, False, False, 0)
 
         self.select(self.user)
         self.tick()
         GLib.timeout_add_seconds(1, self.tick)
+
+    def confirm_power(self, btn, label, cmd):
+        # first click arms the button, second click within 3 s runs it
+        if getattr(btn, 'armed', False):
+            subprocess.Popen(cmd)
+            return
+        btn.armed = True
+        lbl = btn.get_child().get_children()[1]
+        lbl.set_text(f'{label}?')
+        btn.get_style_context().add_class('armed')
+        def disarm():
+            btn.armed = False
+            lbl.set_text(label)
+            btn.get_style_context().remove_class('armed')
+            return False
+        GLib.timeout_add_seconds(3, disarm)
 
     @staticmethod
     def display(u):
@@ -234,6 +260,7 @@ if __name__ == '__main__':
     w = Greeter()
     w.connect('destroy', Gtk.main_quit)
     w.set_decorated(False)
-    w.fullscreen()
+    # cage already makes the window fill the screen; calling fullscreen() before the first
+    # frame crashes cage 0.2.1 / wlroots 0.19 (surface not initialized)
     w.show_all()
     Gtk.main()
