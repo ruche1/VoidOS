@@ -1,6 +1,6 @@
 {
-  "version": "0.3",
-  "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.3.tar.gz",
-  "sha256": "ab3572c272802295580a8caa96baf86e1bc1997072ba47f0f7a2d0828925e878",
-  "notes": "0.4: build on Ubuntu 26.04 + KWin/Plasma; generators for window frame and colour schemes; separate update channel"
+  "version": "0.4",
+  "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.4.tar.gz",
+  "sha256": "7257d4cb31ecad21c7ff79cd668609a47f8b1d2017172db815c9218803d42300",
+  "notes": "0.4: remove labwc window theme"
 }
