@@ -1,0 +1,6 @@
+{
+  "version": "0.3",
+  "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/voidos-0.3.tar.gz",
+  "sha256": "6e695617f64e215dc472923b655628d8ac45138a5b7d61c106dd3feea89b5d71",
+  "notes": "Add GitHub Actions workflow for VoidOS updates"
+}
