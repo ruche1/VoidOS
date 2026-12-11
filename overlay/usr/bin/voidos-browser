@@ -1,0 +1,301 @@
+#!/usr/bin/python3
+# VoidOS Browser: a small tabbed web browser built on WebKitGTK
+import os, sys, subprocess, urllib.parse
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('WebKit2', '4.1')
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, WebKit2, Pango
+
+SHARE = '/usr/share/voidos'
+START = 'file://' + SHARE + '/browser/start.html'
+SEARCH = 'https://duckduckgo.com/?q='
+DATA = os.path.expanduser('~/.local/share/voidos-browser')
+CACHE = os.path.expanduser('~/.cache/voidos-browser')
+
+CSS = b"""
+* { font-family: Inter, sans-serif; }
+window.browser { background: #14162E; }
+.tabsrow { background: #1C1E40; padding: 6px 8px 0 8px; }
+.tab { background: transparent; border-radius: 10px 10px 0 0; padding: 0 4px 0 12px; min-height: 34px; }
+.tab label { color: #A9A4C8; font-size: 12px; }
+.tab.active { background: #14162E; }
+.tab.active label { color: #ECEAF6; font-weight: 600; }
+button.tabclose, button.newtab, button.navbtn { font-size: 17px; background: none; border: none; box-shadow: none; min-width: 28px; min-height: 28px; padding: 0; border-radius: 8px; color: #CFCBE6; }
+button.tabclose:hover, button.newtab:hover, button.navbtn:hover { background: rgba(255,255,255,0.10); }
+button.navbtn:disabled { opacity: 0.35; }
+.navrow { background: #14162E; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+entry.address { background: rgba(0,0,0,0.30); color: #ECEAF6; border: 1px solid rgba(255,255,255,0.10); border-radius: 17px; min-height: 34px; padding: 0 16px; box-shadow: none; caret-color: #FF9A5C; font-size: 13px; }
+entry.address:focus { border-color: #FF9A5C; }
+entry.address progress { background: none; border-bottom: 2px solid #FF9A5C; border-radius: 0; }
+.dlbar { background: #1C1E40; padding: 6px 14px; }
+.dlbar label { color: #CFCBE6; font-size: 12px; }
+"""
+
+
+def icon(name, size=16):
+    try:
+        return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(f'{SHARE}/icons/{name}.svg', size, size))
+    except Exception:
+        return Gtk.Image()
+
+
+def text_icon(txt):
+    l = Gtk.Label(label=txt)
+    return l
+
+
+def to_url(text):
+    t = text.strip()
+    if not t:
+        return START
+    if t.startswith(('http://', 'https://', 'file://', 'about:')):
+        return t
+    if ' ' not in t and ('.' in t or t.startswith('localhost')):
+        return 'https://' + t
+    return SEARCH + urllib.parse.quote_plus(t)
+
+
+class Tab:
+    def __init__(self, browser, view):
+        self.view = view
+        self.box = Gtk.Box(spacing=6)
+        self.box.get_style_context().add_class('tab')
+        self.title = Gtk.Label(label='Новая вкладка', ellipsize=Pango.EllipsizeMode.END, max_width_chars=22, xalign=0)
+        self.title.set_size_request(150, -1)
+        ev = Gtk.EventBox()
+        ev.add(self.title)
+        ev.connect('button-press-event', lambda *_: browser.select(self))
+        self.box.pack_start(ev, True, True, 0)
+        close = Gtk.Button(label='×')
+        close.get_style_context().add_class('tabclose')
+        close.set_tooltip_text('Закрыть вкладку (Ctrl+W)')
+        close.connect('clicked', lambda *_: browser.close_tab(self))
+        self.box.pack_start(close, False, False, 0)
+
+
+class Browser(Gtk.Window):
+    def __init__(self, urls):
+        super().__init__(title='Браузер VoidOS')
+        self.set_default_size(1200, 780)
+        self.get_style_context().add_class('browser')
+        self.set_icon_from_file(f'{SHARE}/logo.svg')
+
+        os.makedirs(DATA, exist_ok=True)
+        os.makedirs(CACHE, exist_ok=True)
+        dm = WebKit2.WebsiteDataManager(base_data_directory=DATA, base_cache_directory=CACHE)
+        self.ctx = WebKit2.WebContext.new_with_website_data_manager(dm)
+        self.ctx.get_cookie_manager().set_persistent_storage(os.path.join(DATA, 'cookies.sqlite'), WebKit2.CookiePersistentStorage.SQLITE)
+        self.ctx.connect('download-started', self.on_download)
+        self.settings = WebKit2.Settings(enable_smooth_scrolling=True, enable_developer_extras=False,
+                                         enable_media_stream=True, enable_webgl=True)
+        self.settings.set_user_agent_with_application_details('VoidOS', '0.2')
+        if subprocess.run(['systemd-detect-virt', '-q']).returncode == 0:
+            self.settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(root)
+        self.tabsrow = Gtk.Box(spacing=2)
+        self.tabsrow.get_style_context().add_class('tabsrow')
+        root.pack_start(self.tabsrow, False, False, 0)
+        self.tabbox = Gtk.Box(spacing=2)
+        self.tabsrow.pack_start(self.tabbox, False, False, 0)
+        nt = Gtk.Button(label='+')
+        nt.get_style_context().add_class('newtab')
+        nt.set_tooltip_text('Новая вкладка (Ctrl+T)')
+        nt.connect('clicked', lambda *_: self.new_tab(START))
+        self.tabsrow.pack_start(nt, False, False, 4)
+
+        nav = Gtk.Box(spacing=6)
+        nav.get_style_context().add_class('navrow')
+        root.pack_start(nav, False, False, 0)
+        self.back = self.navbutton('‹', 'Назад (Alt+←)', lambda *_: self.cur().view.go_back())
+        self.fwd = self.navbutton('›', 'Вперёд (Alt+→)', lambda *_: self.cur().view.go_forward())
+        self.reload = self.navbutton('⟳', 'Обновить (F5)', lambda *_: self.cur().view.reload())
+        home = self.navbutton('⌂', 'Домашняя страница', lambda *_: self.cur().view.load_uri(START))
+        for b in (self.back, self.fwd, self.reload, home):
+            nav.pack_start(b, False, False, 0)
+        self.address = Gtk.Entry(placeholder_text='Искать в Пустоте или ввести адрес')
+        self.address.get_style_context().add_class('address')
+        self.address.connect('activate', self.on_address)
+        nav.pack_start(self.address, True, True, 4)
+
+        self.stack = Gtk.Stack()
+        root.pack_start(self.stack, True, True, 0)
+        self.dlbar = Gtk.Box(spacing=10)
+        self.dlbar.get_style_context().add_class('dlbar')
+        self.dllabel = Gtk.Label(xalign=0)
+        self.dlbar.pack_start(self.dllabel, True, True, 0)
+        root.pack_start(self.dlbar, False, False, 0)
+
+        self.tabs = []
+        self.current = None
+        self.connect('key-press-event', self.on_key)
+        for u in (urls or [START]):
+            self.new_tab(u)
+        self.show_all()
+        self.dlbar.hide()
+
+    def navbutton(self, txt, tip, cb):
+        b = Gtk.Button(label=txt)
+        b.get_style_context().add_class('navbtn')
+        b.set_tooltip_text(tip)
+        b.connect('clicked', cb)
+        return b
+
+    def cur(self):
+        return self.current
+
+    # ---- tabs ------------------------------------------------------------
+    def make_view(self, related=None):
+        if related is not None:
+            v = WebKit2.WebView(related_view=related, settings=self.settings)
+        else:
+            v = WebKit2.WebView(web_context=self.ctx, settings=self.settings)
+        v.connect('notify::title', self.on_title)
+        v.connect('notify::uri', self.on_uri)
+        v.connect('notify::estimated-load-progress', self.on_progress)
+        v.connect('load-changed', self.on_load)
+        v.connect('create', self.on_create)
+        return v
+
+    def new_tab(self, url=None, view=None):
+        v = view or self.make_view()
+        t = Tab(self, v)
+        self.tabs.append(t)
+        self.tabbox.pack_start(t.box, False, False, 0)
+        t.box.show_all()
+        self.stack.add(v)
+        v.show()
+        if url:
+            v.load_uri(url)
+        self.select(t)
+        if url == START:
+            GLib.idle_add(self.address.grab_focus)
+        return t
+
+    def select(self, t):
+        self.current = t
+        for x in self.tabs:
+            ctx = x.box.get_style_context()
+            (ctx.add_class if x is t else ctx.remove_class)('active')
+        self.stack.set_visible_child(t.view)
+        self.sync()
+        return True
+
+    def close_tab(self, t):
+        i = self.tabs.index(t)
+        self.tabs.remove(t)
+        self.tabbox.remove(t.box)
+        self.stack.remove(t.view)
+        t.view.destroy()
+        if not self.tabs:
+            self.destroy()
+            return
+        if t is self.current:
+            self.select(self.tabs[max(0, i - 1)])
+
+    def tab_of(self, view):
+        for t in self.tabs:
+            if t.view is view:
+                return t
+
+    # ---- events ----------------------------------------------------------
+    def sync(self):
+        v = self.current.view
+        uri = v.get_uri() or ''
+        self.address.set_text('' if uri.startswith('file://' + SHARE) else uri)
+        self.back.set_sensitive(v.can_go_back())
+        self.fwd.set_sensitive(v.can_go_forward())
+        title = v.get_title() or 'Браузер VoidOS'
+        self.set_title(title)
+
+    def on_title(self, v, _p):
+        t = self.tab_of(v)
+        if t:
+            t.title.set_text(v.get_title() or 'Новая вкладка')
+            if t is self.current:
+                self.set_title(v.get_title() or 'Браузер VoidOS')
+
+    def on_uri(self, v, _p):
+        if self.current and v is self.current.view and not self.address.has_focus():
+            self.sync()
+
+    def on_progress(self, v, _p):
+        if self.current and v is self.current.view:
+            p = v.get_estimated_load_progress()
+            self.address.set_progress_fraction(0 if p >= 1 else p)
+
+    def on_load(self, v, ev):
+        if self.current and v is self.current.view:
+            self.back.set_sensitive(v.can_go_back())
+            self.fwd.set_sensitive(v.can_go_forward())
+            if ev == WebKit2.LoadEvent.FINISHED:
+                self.address.set_progress_fraction(0)
+
+    def on_create(self, v, action):
+        nv = self.make_view(related=v)
+        self.new_tab(None, nv)
+        return nv
+
+    def on_address(self, e):
+        self.current.view.load_uri(to_url(e.get_text()))
+        self.current.view.grab_focus()
+
+    def on_key(self, w, ev):
+        ctrl = ev.state & Gdk.ModifierType.CONTROL_MASK
+        alt = ev.state & Gdk.ModifierType.MOD1_MASK
+        k = Gdk.keyval_to_lower(ev.keyval)
+        if ctrl and k == Gdk.KEY_t:
+            self.new_tab(START)
+        elif ctrl and k == Gdk.KEY_w:
+            self.close_tab(self.current)
+        elif ctrl and k == Gdk.KEY_l:
+            self.address.grab_focus()
+        elif (ctrl and k == Gdk.KEY_r) or ev.keyval == Gdk.KEY_F5:
+            self.current.view.reload()
+        elif ctrl and ev.keyval == Gdk.KEY_Tab:
+            i = self.tabs.index(self.current)
+            self.select(self.tabs[(i + 1) % len(self.tabs)])
+        elif alt and ev.keyval == Gdk.KEY_Left:
+            self.current.view.go_back()
+        elif alt and ev.keyval == Gdk.KEY_Right:
+            self.current.view.go_forward()
+        else:
+            return False
+        return True
+
+    def on_download(self, ctx, dl):
+        dl.connect('decide-destination', self.on_decide)
+        dl.connect('finished', lambda d: self.show_dl(f'Скачано: {os.path.basename(d.get_destination() or "")} — в папке «Загрузки»'))
+        dl.connect('failed', lambda d, e: self.show_dl('Не удалось скачать файл'))
+        dl.connect('notify::estimated-progress', lambda d, p: self.show_dl(f'Скачивание… {int(d.get_estimated_progress() * 100)}%'))
+
+    def on_decide(self, dl, name):
+        try:
+            folder = subprocess.run(['xdg-user-dir', 'DOWNLOAD'], capture_output=True, text=True).stdout.strip()
+        except Exception:
+            folder = ''
+        folder = folder or os.path.expanduser('~/Загрузки')
+        os.makedirs(folder, exist_ok=True)
+        base, ext = os.path.splitext(name or 'file')
+        path, n = os.path.join(folder, name or 'file'), 1
+        while os.path.exists(path):
+            path = os.path.join(folder, f'{base} ({n}){ext}')
+            n += 1
+        dl.set_destination('file://' + path)
+        return True
+
+    def show_dl(self, text):
+        self.dllabel.set_text(text)
+        self.dlbar.show_all()
+
+
+if __name__ == '__main__':
+    Gtk.Settings.get_default().set_property('gtk-application-prefer-dark-theme', True)
+    prov = Gtk.CssProvider()
+    prov.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
+    urls = [to_url(a) for a in sys.argv[1:]]
+    b = Browser(urls)
+    b.connect('destroy', Gtk.main_quit)
+    Gtk.main()
