@@ -1,0 +1,298 @@
+#!/usr/bin/python3
+# VoidOS installer (GUI). The work is done by /usr/libexec/voidos/install-backend.
+import json, subprocess, threading, re, os
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
+
+SHARE = '/usr/share/voidos'
+BACKEND = '/usr/libexec/voidos/install-backend'
+
+CSS = b"""
+* { font-family: Inter, sans-serif; }
+window.installer { background: #14162E; color: #ECEAF6; }
+.side { background: #1C1E40; padding: 28px 22px; }
+.step { color: #8A85AD; font-size: 14px; padding: 6px 0; }
+.step.on { color: #ECEAF6; font-weight: 700; }
+.step.done { color: #FFB07A; }
+.page { padding: 40px 48px; }
+.h1 { font-size: 28px; font-weight: 800; color: #ECEAF6; }
+.text { font-size: 14px; color: #CFCBE6; }
+.warn { font-size: 13px; color: #FFB07A; }
+.err { font-size: 13px; color: #FF8A7A; }
+.fieldlabel { font-size: 12px; font-weight: 600; color: #A9A4C8; }
+entry { background: rgba(0,0,0,0.30); color: #ECEAF6; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; min-height: 40px; padding: 0 12px; box-shadow: none; caret-color: #FF9A5C; }
+entry:focus { border-color: #FF9A5C; }
+button.primary { background: #FF9A5C; border: none; box-shadow: none; border-radius: 12px; min-height: 42px; padding: 0 26px; }
+button.primary label { color: #2A1406; font-weight: 700; }
+button.primary:hover { background: #FFB07A; }
+button.primary:disabled { opacity: 0.45; }
+button.ghost { background: rgba(255,255,255,0.08); border: none; box-shadow: none; border-radius: 12px; min-height: 42px; padding: 0 22px; }
+button.ghost label { color: #ECEAF6; }
+.disk { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 14px 16px; }
+radio { color: #FF9A5C; }
+radiobutton label { color: #ECEAF6; font-size: 14px; }
+progressbar trough { background: rgba(255,255,255,0.10); border-radius: 4px; min-height: 8px; }
+progressbar progress { background: #FF9A5C; border-radius: 4px; min-height: 8px; }
+.summary { background: rgba(255,255,255,0.06); border-radius: 14px; padding: 16px 20px; }
+"""
+
+STEPS = ['Приветствие', 'Диск', 'Пользователь', 'Подтверждение', 'Установка', 'Готово']
+
+
+def lbl(text, cls, **kw):
+    l = Gtk.Label(label=text, xalign=0, wrap=True, **kw)
+    l.get_style_context().add_class(cls)
+    return l
+
+
+def human(n):
+    for unit in ('Б', 'КБ', 'МБ', 'ГБ', 'ТБ'):
+        if n < 1024 or unit == 'ТБ':
+            return f'{n:.0f} {unit}' if unit in ('Б', 'КБ') else f'{n:.1f} {unit}'
+        n /= 1024
+
+
+def live_parent():
+    """The disk that holds the running live medium (never offer it)."""
+    try:
+        src = subprocess.run(['findmnt', '-no', 'SOURCE', '/cdrom'], capture_output=True, text=True).stdout.strip()
+        if src:
+            pk = subprocess.run(['lsblk', '-no', 'PKNAME', src], capture_output=True, text=True).stdout.strip()
+            return '/dev/' + (pk or os.path.basename(src))
+    except Exception:
+        pass
+    return None
+
+
+def disks():
+    out = subprocess.run(['lsblk', '-J', '-b', '-d', '-o', 'NAME,SIZE,MODEL,TYPE,RO,TRAN'], capture_output=True, text=True).stdout
+    live = live_parent()
+    res = []
+    for d in json.loads(out or '{"blockdevices":[]}')['blockdevices']:
+        path = '/dev/' + d['name']
+        if d.get('type') != 'disk' or str(d.get('ro')) in ('1', 'True', 'true') or path == live:
+            continue
+        if d['name'].startswith(('loop', 'sr', 'zram', 'ram')) or int(d['size']) < 10 * 1024 ** 3:
+            continue
+        res.append((path, int(d['size']), (d.get('model') or '').strip() or 'Диск'))
+    return res
+
+
+class Installer(Gtk.Window):
+    def __init__(self):
+        super().__init__(title='Установка VoidOS')
+        self.set_default_size(900, 600)
+        self.get_style_context().add_class('installer')
+        root = Gtk.Box()
+        self.add(root)
+
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        side.get_style_context().add_class('side')
+        side.set_size_request(220, -1)
+        logo = Gtk.Box(spacing=10, margin_bottom=24)
+        logo.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(f'{SHARE}/logo.svg', 28, 28)), False, False, 0)
+        logo.pack_start(lbl('VoidOS', 'h1'), False, False, 0)
+        side.pack_start(logo, False, False, 0)
+        self.steplabels = []
+        for s in STEPS:
+            l = lbl(s, 'step')
+            self.steplabels.append(l)
+            side.pack_start(l, False, False, 0)
+        root.pack_start(side, False, False, 0)
+
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        root.pack_start(self.stack, True, True, 0)
+        self.disk = None
+        self.build_welcome()
+        self.build_disk()
+        self.build_user()
+        self.build_confirm()
+        self.build_progress()
+        self.build_done()
+        self.go(0)
+
+    # ---- helpers -----------------------------------------------------------
+    def page(self, idx, title, text=None):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        box.get_style_context().add_class('page')
+        box.pack_start(lbl(title, 'h1'), False, False, 0)
+        if text:
+            box.pack_start(lbl(text, 'text'), False, False, 0)
+        self.stack.add_named(box, str(idx))
+        return box
+
+    def nav(self, box, back=True, next_text='Далее', next_cb=None):
+        row = Gtk.Box(spacing=10)
+        if back:
+            b = Gtk.Button(label='Назад')
+            b.get_style_context().add_class('ghost')
+            b.connect('clicked', lambda *_: self.go(self.cur - 1))
+            row.pack_start(b, False, False, 0)
+        n = Gtk.Button(label=next_text)
+        n.get_style_context().add_class('primary')
+        n.connect('clicked', next_cb or (lambda *_: self.go(self.cur + 1)))
+        row.pack_end(n, False, False, 0)
+        box.pack_end(row, False, False, 0)
+        return n
+
+    def go(self, i):
+        self.cur = i
+        if i == 3:
+            self.fill_summary()
+        self.stack.set_visible_child_name(str(i))
+        for k, l in enumerate(self.steplabels):
+            ctx = l.get_style_context()
+            for c in ('on', 'done'):
+                ctx.remove_class(c)
+            ctx.add_class('on' if k == i else 'done' if k < i else 'x')
+
+    # ---- pages -------------------------------------------------------------
+    def build_welcome(self):
+        b = self.page(0, 'Установка VoidOS',
+                      'Сейчас VoidOS работает с установочного образа, поэтому после выключения всё сбрасывается. '
+                      'После установки на диск система будет сохранять ваши файлы, настройки и приложения из Магазина.')
+        b.pack_start(lbl('Установка займёт несколько минут. Понадобится диск от 10 ГБ.', 'text'), False, False, 0)
+        self.nav(b, back=False, next_text='Начать')
+
+    def build_disk(self):
+        b = self.page(1, 'Выберите диск', 'VoidOS займёт весь выбранный диск.')
+        self.diskbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        b.pack_start(self.diskbox, False, False, 0)
+        b.pack_start(lbl('Все данные на выбранном диске будут удалены.', 'warn'), False, False, 0)
+        self.disk_next = self.nav(b)
+        self.refresh_disks()
+
+    def refresh_disks(self):
+        for c in self.diskbox.get_children():
+            self.diskbox.remove(c)
+        group = None
+        found = disks()
+        for path, size, model in found:
+            r = Gtk.RadioButton.new_with_label_from_widget(group, f'{model}  ·  {human(size)}  ·  {path}')
+            group = group or r
+            r.connect('toggled', lambda w, p=path: w.get_active() and setattr(self, 'disk', p))
+            card = Gtk.Box()
+            card.get_style_context().add_class('disk')
+            card.pack_start(r, True, True, 0)
+            self.diskbox.pack_start(card, False, False, 0)
+        if found:
+            self.disk = found[0][0]
+        else:
+            self.diskbox.pack_start(lbl('Не найден подходящий диск (нужно от 10 ГБ). В VirtualBox добавьте жёсткий диск в настройках машины.', 'err'), False, False, 0)
+        self.disk_next.set_sensitive(bool(found))
+        self.diskbox.show_all()
+
+    def build_user(self):
+        b = self.page(2, 'Ваша учётная запись')
+        grid = Gtk.Grid(row_spacing=6, column_spacing=16)
+        b.pack_start(grid, False, False, 0)
+        self.f_name = Gtk.Entry(text='Пользователь')
+        self.f_login = Gtk.Entry(text='user')
+        self.f_host = Gtk.Entry(text='voidos')
+        self.f_pw1 = Gtk.Entry(visibility=False)
+        self.f_pw2 = Gtk.Entry(visibility=False)
+        rows = [('Ваше имя', self.f_name), ('Имя для входа (латиницей)', self.f_login), ('Имя компьютера', self.f_host),
+                ('Пароль', self.f_pw1), ('Пароль ещё раз', self.f_pw2)]
+        for i, (t, e) in enumerate(rows):
+            e.set_size_request(360, -1)
+            grid.attach(lbl(t, 'fieldlabel'), 0, i * 2, 1, 1)
+            grid.attach(e, 0, i * 2 + 1, 1, 1)
+        self.user_err = lbl('', 'err')
+        b.pack_start(self.user_err, False, False, 0)
+        self.nav(b, next_cb=self.check_user)
+
+    def check_user(self, *_):
+        login, host = self.f_login.get_text().strip(), self.f_host.get_text().strip()
+        err = ''
+        if not re.fullmatch(r'[a-z_][a-z0-9_-]{0,31}', login):
+            err = 'Имя для входа: только маленькие латинские буквы, цифры, «-» и «_».'
+        elif login in ('root', 'void', 'admin'):
+            err = 'Это имя для входа занято, выберите другое.'
+        elif not re.fullmatch(r'[A-Za-z0-9-]{1,63}', host):
+            err = 'Имя компьютера: латинские буквы, цифры и «-».'
+        elif len(self.f_pw1.get_text()) < 4:
+            err = 'Пароль должен быть не короче 4 символов.'
+        elif self.f_pw1.get_text() != self.f_pw2.get_text():
+            err = 'Пароли не совпадают.'
+        self.user_err.set_text(err)
+        if not err:
+            self.go(3)
+
+    def build_confirm(self):
+        b = self.page(3, 'Всё готово к установке')
+        self.summary = lbl('', 'text')
+        box = Gtk.Box()
+        box.get_style_context().add_class('summary')
+        box.pack_start(self.summary, True, True, 0)
+        b.pack_start(box, False, False, 0)
+        b.pack_start(lbl('После нажатия «Установить» диск будет очищен. Отменить это будет нельзя.', 'warn'), False, False, 0)
+        self.nav(b, next_text='Установить', next_cb=lambda *_: self.start())
+
+    def fill_summary(self):
+        size = next((human(s) for p, s, m in disks() if p == self.disk), '')
+        self.summary.set_text(f'Диск: {self.disk} ({size}) — будет полностью очищен\n'
+                              f'Пользователь: {self.f_name.get_text()} ({self.f_login.get_text()})\n'
+                              f'Имя компьютера: {self.f_host.get_text()}')
+
+    def build_progress(self):
+        b = self.page(4, 'Устанавливаем VoidOS…', 'Не выключайте компьютер.')
+        self.pbar = Gtk.ProgressBar()
+        b.pack_start(self.pbar, False, False, 12)
+        self.pstatus = lbl('', 'text')
+        b.pack_start(self.pstatus, False, False, 0)
+
+    def build_done(self):
+        b = self.page(5, 'VoidOS установлена',
+                      'Перед перезагрузкой извлеките установочный образ, иначе снова запустится live-режим.\n'
+                      'В VirtualBox: меню «Пристрої» (Devices) → «Оптичні диски» (Optical Drives) → «Вилучити диск» (Remove disk).')
+        row = Gtk.Box(spacing=10)
+        r = Gtk.Button(label='Перезагрузить')
+        r.get_style_context().add_class('primary')
+        r.connect('clicked', lambda *_: subprocess.Popen(['systemctl', 'reboot']))
+        row.pack_end(r, False, False, 0)
+        b.pack_end(row, False, False, 0)
+
+    # ---- install -----------------------------------------------------------
+    def start(self):
+        self.go(4)
+        args = ['sudo', '-n', BACKEND, self.disk, self.f_login.get_text().strip(),
+                self.f_name.get_text().strip() or self.f_login.get_text().strip(), self.f_host.get_text().strip()]
+        pw = self.f_pw1.get_text()
+
+        def work():
+            try:
+                p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                p.stdin.write(pw + '\n')
+                p.stdin.close()
+                err = None
+                for line in p.stdout:
+                    line = line.rstrip('\n')
+                    if line.startswith('P '):
+                        _, pct, text = line.split(' ', 2)
+                        GLib.idle_add(self.progress, int(pct) / 100, text)
+                    elif line.startswith('E '):
+                        err = line[2:]
+                rc = p.wait()
+                if rc == 0 and not err:
+                    GLib.idle_add(self.go, 5)
+                else:
+                    GLib.idle_add(self.progress, 0, 'Ошибка: ' + (err or f'код {rc}') + '\nЖурнал: /tmp/voidos-install.log')
+            except Exception as e:
+                GLib.idle_add(self.progress, 0, f'Ошибка: {e}')
+        threading.Thread(target=work, daemon=True).start()
+
+    def progress(self, frac, text):
+        self.pbar.set_fraction(frac)
+        self.pstatus.set_text(text)
+
+
+if __name__ == '__main__':
+    Gtk.Settings.get_default().set_property('gtk-application-prefer-dark-theme', True)
+    prov = Gtk.CssProvider()
+    prov.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
+    w = Installer()
+    w.connect('destroy', Gtk.main_quit)
+    w.show_all()
+    Gtk.main()
