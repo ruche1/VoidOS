@@ -1,4 +1,0 @@
-dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_DATA_DIRS >/dev/null 2>&1
-swaybg -i /usr/share/voidos/wallpaper.png -m fill >/dev/null 2>&1 &
-voidos-shell >/tmp/voidos-shell.log 2>&1 &
-xdg-user-dirs-update >/dev/null 2>&1 &
