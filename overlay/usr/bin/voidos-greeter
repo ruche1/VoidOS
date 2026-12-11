@@ -1,0 +1,239 @@
+#!/usr/bin/python3
+# VoidOS login screen: a greetd greeter (GTK3), runs fullscreen inside cage
+import os, json, socket, struct, pwd, time, subprocess
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
+
+SHARE = '/usr/share/voidos'
+DAYS = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье']
+MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
+SESSION = ['/usr/bin/voidos-session']
+
+CSS = b"""
+* { font-family: Inter, sans-serif; color: #ECEAF6; }
+.clock { font-size: 104px; font-weight: 300; }
+.date { font-size: 18px; color: #CFCBE6; }
+.card { background: rgba(20,22,46,0.78); border: 1px solid rgba(255,255,255,0.10); border-radius: 22px; padding: 32px 32px 24px 32px; }
+.avatar { background: #2B2463; border: 3px solid #FF9A5C; border-radius: 48px; min-width: 90px; min-height: 90px; font-size: 40px; font-weight: 700; }
+.name { font-size: 22px; font-weight: 700; }
+entry { background: rgba(0,0,0,0.30); color: #ECEAF6; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; min-height: 44px; padding: 0 14px; font-size: 15px; caret-color: #FF9A5C; box-shadow: none; }
+entry:focus { border-color: #FF9A5C; }
+button.go { background: #FF9A5C; border: none; border-radius: 12px; min-width: 46px; min-height: 46px; padding: 0; box-shadow: none; }
+button.go:hover { background: #FFB07A; }
+button.round { background: rgba(255,255,255,0.10); border: none; border-radius: 22px; min-width: 44px; min-height: 44px; padding: 0; box-shadow: none; }
+button.round:hover { background: rgba(255,154,92,0.35); }
+button.user { background: none; border: none; box-shadow: none; padding: 4px; }
+.small { font-size: 12px; color: #CFCBE6; }
+.hint { font-size: 13px; color: #A9A4C8; }
+.error { font-size: 13px; color: #FF8A7A; }
+.brand { font-weight: 800; font-size: 14px; }
+.mini { background: rgba(255,255,255,0.10); border-radius: 24px; min-width: 48px; min-height: 48px; font-size: 18px; font-weight: 700; }
+.mini.sel { border: 2px solid #FF9A5C; }
+"""
+
+
+def svg(path, size):
+    return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(path, size, size))
+
+
+class Greetd:
+    def __init__(self):
+        self.path = os.environ.get('GREETD_SOCK')
+
+    def call(self, msg):
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.connect(self.path)
+        s.sendall(struct.pack('=I', len(json.dumps(msg).encode())) + json.dumps(msg).encode())
+        n = struct.unpack('=I', self._read(s, 4))[0]
+        r = json.loads(self._read(s, n))
+        s.close()
+        return r
+
+    @staticmethod
+    def _read(s, n):
+        b = b''
+        while len(b) < n:
+            c = s.recv(n - len(b))
+            if not c:
+                raise IOError('greetd closed')
+            b += c
+        return b
+
+
+def users():
+    out = []
+    for p in pwd.getpwall():
+        if 1000 <= p.pw_uid < 60000 and not p.pw_shell.endswith(('nologin', 'false')):
+            out.append(p)
+    return out
+
+
+class Greeter(Gtk.Window):
+    def __init__(self):
+        super().__init__()
+        self.g = Greetd()
+        self.users = users()
+        self.user = self.users[0] if self.users else None
+        try:
+            self.wall = GdkPixbuf.Pixbuf.new_from_file(f'{SHARE}/wallpaper.png')
+        except Exception:
+            self.wall = None
+
+        ov = Gtk.Overlay()
+        self.add(ov)
+        da = Gtk.DrawingArea()
+        da.connect('draw', self.draw_bg)
+        ov.add(da)
+
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, halign=Gtk.Align.CENTER, valign=Gtk.Align.START, margin_top=90)
+        ov.add_overlay(col)
+        self.clock = Gtk.Label()
+        self.clock.get_style_context().add_class('clock')
+        self.date = Gtk.Label()
+        self.date.get_style_context().add_class('date')
+        col.pack_start(self.clock, False, False, 0)
+        col.pack_start(self.date, False, False, 4)
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_top=60)
+        card.get_style_context().add_class('card')
+        card.set_size_request(380, -1)
+        col.pack_start(card, False, False, 0)
+        self.avatar = Gtk.Label(halign=Gtk.Align.CENTER)
+        self.avatar.get_style_context().add_class('avatar')
+        card.pack_start(self.avatar, False, False, 0)
+        self.name = Gtk.Label()
+        self.name.get_style_context().add_class('name')
+        card.pack_start(self.name, False, False, 0)
+        row = Gtk.Box(spacing=8)
+        self.pw = Gtk.Entry(visibility=False, placeholder_text='Пароль', hexpand=True)
+        self.pw.connect('activate', self.login)
+        row.pack_start(self.pw, True, True, 0)
+        go = Gtk.Button()
+        go.get_style_context().add_class('go')
+        go.add(svg(f'{SHARE}/icons/arrow-d.svg', 20))
+        go.connect('clicked', self.login)
+        row.pack_start(go, False, False, 0)
+        card.pack_start(row, False, False, 0)
+        self.msg = Gtk.Label(wrap=True, max_width_chars=40, justify=Gtk.Justification.CENTER)
+        card.pack_start(self.msg, False, False, 0)
+
+        if len(self.users) > 1:
+            urow = Gtk.Box(spacing=14, halign=Gtk.Align.CENTER, margin_top=28)
+            col.pack_start(urow, False, False, 0)
+            self.minis = []
+            for u in self.users:
+                b = Gtk.Button()
+                b.get_style_context().add_class('user')
+                v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+                m = Gtk.Label(label=self.display(u)[:1].upper())
+                m.get_style_context().add_class('mini')
+                v.pack_start(m, False, False, 0)
+                l = Gtk.Label(label=self.display(u))
+                l.get_style_context().add_class('small')
+                v.pack_start(l, False, False, 0)
+                b.add(v)
+                b.connect('clicked', lambda _b, uu=u: self.select(uu))
+                self.minis.append((u, m))
+                urow.pack_start(b, False, False, 0)
+
+        bottom = Gtk.Box(spacing=10, valign=Gtk.Align.END, margin_start=28, margin_end=28, margin_bottom=26)
+        ov.add_overlay(bottom)
+        brand = Gtk.Box(spacing=10)
+        brand.pack_start(svg(f'{SHARE}/logo.svg', 22), False, False, 0)
+        bl = Gtk.Label(label='VoidOS')
+        bl.get_style_context().add_class('brand')
+        brand.pack_start(bl, False, False, 0)
+        bottom.pack_start(brand, False, False, 0)
+        for tip, ic, cmd in (('Выключение', 'power', ['systemctl', 'poweroff']),
+                             ('Перезагрузка', 'reboot', ['systemctl', 'reboot']),
+                             ('Сон', 'moon', ['systemctl', 'suspend'])):
+            b = Gtk.Button()
+            b.set_tooltip_text(tip)
+            b.get_style_context().add_class('round')
+            b.add(svg(f'{SHARE}/icons/{ic}-w.svg', 18))
+            b.connect('clicked', lambda _b, c=cmd: subprocess.Popen(c))
+            bottom.pack_end(b, False, False, 0)
+
+        self.select(self.user)
+        self.tick()
+        GLib.timeout_add_seconds(1, self.tick)
+
+    @staticmethod
+    def display(u):
+        return (u.pw_gecos.split(',')[0] or u.pw_name) if u else 'Пользователь'
+
+    def select(self, u):
+        self.user = u
+        name = self.display(u)
+        self.avatar.set_text(name[:1].upper())
+        self.name.set_text(name)
+        self.show_hint()
+        for uu, m in getattr(self, 'minis', []):
+            ctx = m.get_style_context()
+            (ctx.add_class if uu == u else ctx.remove_class)('sel')
+        self.pw.set_text('')
+        self.pw.grab_focus()
+
+    def show_hint(self):
+        live = os.path.exists('/run/casper') or 'boot=casper' in open('/proc/cmdline').read()
+        self.set_msg('Live-режим: пароль не нужен, просто нажмите Enter' if live else '', 'hint')
+
+    def set_msg(self, text, cls):
+        ctx = self.msg.get_style_context()
+        for c in ('hint', 'error'):
+            ctx.remove_class(c)
+        ctx.add_class(cls)
+        self.msg.set_text(text)
+
+    def tick(self):
+        t = time.localtime()
+        self.clock.set_text(f'{t.tm_hour:02d}:{t.tm_min:02d}')
+        self.date.set_text(f'{DAYS[t.tm_wday]}, {t.tm_mday} {MONTHS[t.tm_mon - 1]}')
+        return True
+
+    def draw_bg(self, w, cr):
+        W, H = w.get_allocated_width(), w.get_allocated_height()
+        cr.set_source_rgb(0.04, 0.055, 0.12)
+        cr.paint()
+        if self.wall:
+            s = max(W / self.wall.get_width(), H / self.wall.get_height())
+            pb = self.wall.scale_simple(int(self.wall.get_width() * s) + 1, int(self.wall.get_height() * s) + 1, GdkPixbuf.InterpType.BILINEAR)
+            Gdk.cairo_set_source_pixbuf(cr, pb, (W - pb.get_width()) / 2, (H - pb.get_height()) / 2)
+            cr.paint()
+
+    def login(self, *_):
+        if not self.user:
+            return
+        try:
+            r = self.g.call({'type': 'create_session', 'username': self.user.pw_name})
+            while r.get('type') == 'auth_message':
+                kind = r.get('auth_message_type')
+                resp = self.pw.get_text() if kind in ('secret', 'visible') else None
+                r = self.g.call({'type': 'post_auth_message_response', 'response': resp})
+            if r.get('type') == 'success':
+                r = self.g.call({'type': 'start_session', 'cmd': SESSION, 'env': []})
+                if r.get('type') == 'success':
+                    Gtk.main_quit()
+                    return
+            self.g.call({'type': 'cancel_session'})
+            self.set_msg('Неверный пароль. Попробуйте ещё раз.', 'error')
+        except Exception as e:
+            try:
+                self.g.call({'type': 'cancel_session'})
+            except Exception:
+                pass
+            self.set_msg(f'Ошибка входа: {e}', 'error')
+        self.pw.set_text('')
+
+
+if __name__ == '__main__':
+    prov = Gtk.CssProvider()
+    prov.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+    w = Greeter()
+    w.connect('destroy', Gtk.main_quit)
+    w.set_decorated(False)
+    w.fullscreen()
+    w.show_all()
+    Gtk.main()
