@@ -50,6 +50,15 @@ if [ ! -f "$HOME/.config/voidos-migrated-0.7b" ]; then
   kwriteconfig6 --file kglobalshortcutsrc --group services --group voidos-launchpad.desktop --key _launch --delete
   touch "$HOME/.config/voidos-migrated-0.7b"
 fi
+# 0.8: desktop shortcuts get the new VoidOS icons
+if [ ! -f "$HOME/.config/voidos-migrated-0.8" ] && [ -f "$HOME/.config/user-dirs.dirs" ]; then
+  . "$HOME/.config/user-dirs.dirs"
+  for f in /usr/share/voidos/desktop/*.desktop; do
+    t="$XDG_DESKTOP_DIR/$(basename "$f")"
+    [ -f "$t" ] && cp "$f" "$t" && chmod 755 "$t"
+  done
+  touch "$HOME/.config/voidos-migrated-0.8"
+fi
 if command -v dbus-run-session >/dev/null && [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
   exec dbus-run-session startplasma-wayland
 fi

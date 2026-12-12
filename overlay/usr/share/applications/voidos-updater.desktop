@@ -2,6 +2,6 @@
 Name=Обновления
 Comment=Обновление VoidOS и приложений
 Exec=voidos-updater
-Icon=/usr/share/voidos/icons/reboot-o.svg
+Icon=/usr/share/voidos/apps/updates.svg
 Type=Application
 Categories=System;
