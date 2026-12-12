@@ -1,6 +1,6 @@
 {
   "version": "0.7",
   "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.7.tar.gz",
-  "sha256": "8f46374269ba9cc8162375313be39c2e71686b0fcc75f2dd93e0d610c65adbc9",
+  "sha256": "e066da4151d8d15fdb6408c516f301c2a4412cc4aa8b73cf30913892b64eabcd",
   "notes": "Новый вид в стиле macOS: прозрачная верхняя панель с меню VoidOS, стеклянный док, часы справа внизу, свои названия и иконки всех программ."
 }
