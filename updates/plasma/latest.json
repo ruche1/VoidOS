@@ -1,6 +1,6 @@
 {
   "version": "0.7",
   "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.7.tar.gz",
-  "sha256": "bbf95b8ad69140d4e47002470da6f2322b53510444afd331e4986fb11fb36908",
-  "notes": "Launchpad — все программы на одном экране (кнопка в доке или Super+A). Поиск Super+Пробел: программы, разделы настроек, калькулятор. Super+Enter — терминал."
+  "sha256": "e92ae54b110481e9add1334d44348eac1c002b4bbc37b31927e48d4b8e2dd33b",
+  "notes": "Новый вид в стиле macOS: прозрачная верхняя панель с меню VoidOS, стеклянный док, часы справа внизу, свои названия и иконки всех программ."
 }
