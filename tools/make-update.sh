@@ -12,7 +12,7 @@ find overlay -type d -exec chmod 755 {} +
 find overlay -type f -exec chmod 644 {} +
 chmod 755 overlay/usr/bin/* overlay/usr/libexec/voidos/*
 VER=$(cat overlay/usr/share/voidos/version)
-NOTES="${1:-$(cat notes.txt 2>/dev/null || echo "Обновление VoidOS $VER")}"
+NOTES="$(cat notes.txt 2>/dev/null || echo "${1:-Обновление VoidOS $VER}")"
 # 0.4+ lives on the Plasma base; old 0.3 (labwc) systems keep reading updates/latest.json
 CH=updates/plasma
 BASE="${VOIDOS_UPDATE_BASE:-https://raw.githubusercontent.com/ruche1/VoidOS/main/$CH}"

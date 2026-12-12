@@ -72,7 +72,7 @@ UUID=$U_EFI   /boot/efi  vfat  umask=0077         0 1
 EOF
 echo "$HOST" > "$T/etc/hostname"
 printf '127.0.0.1 localhost\n127.0.1.1 %s\n' "$HOST" > "$T/etc/hosts"
-rm -f "$T/etc/casper.conf" "$T/usr/share/applications/voidos-installer.desktop" "$T/etc/skel/Рабочий стол/voidos-installer.desktop"
+rm -f "$T/etc/casper.conf" "$T/usr/share/applications/voidos-installer.desktop" "$T/usr/share/voidos/desktop/voidos-installer.desktop"
 
 p 84 "Создание пользователя"
 GROUPS_OK=$(for g in sudo adm audio video plugdev netdev render input; do chroot "$T" getent group "$g" >/dev/null && printf '%s,' "$g"; done)
