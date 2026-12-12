@@ -1,148 +1,446 @@
 #!/usr/bin/python3
-# VoidOS Store: a simple app store on top of Flatpak + Flathub
-import subprocess, threading, os, re
-import voidtheme
+# VoidOS Store: an app store on top of Flatpak + Flathub.
+# The catalog (names, descriptions, screenshots, icons) comes from Flathub's AppStream data,
+# which flatpak downloads into ~/.local/share/flatpak/appstream; a small built-in list keeps
+# the store useful before that has been downloaded.
+import gzip, hashlib, json, math, os, re, subprocess, threading, time, urllib.request
+import xml.etree.ElementTree as ET
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Pango
+import voidtheme
 
 ICONS = '/usr/share/voidos/icons'
 FLATHUB = 'https://dl.flathub.org/repo/flathub.flatpakrepo'
+CACHE = os.path.expanduser('~/.cache/voidos-store')
+APPSTREAM = [os.path.expanduser('~/.local/share/flatpak/appstream/flathub/x86_64/active'),
+             '/var/lib/flatpak/appstream/flathub/x86_64/active']
+LANG = 'ru'
 
-APPS = [
-    # id, name, category, description, icon, color
-    ('com.discordapp.Discord', 'Discord', 'Общение', 'Голосовые и видеозвонки, чаты и демонстрация экрана.', 'chat', '#8E7CFF'),
-    ('org.telegram.desktop', 'Telegram', 'Общение', 'Быстрый мессенджер с каналами и группами.', 'plane', '#2F7FD8'),
+# Built-in picks: id, name, category, description, glyph, colour (used for «Популярное», the
+# home banner, and as the whole catalog until Flathub's data is here)
+PICKS = [
+    ('com.discordapp.Discord', 'Discord', 'Общение', 'Голосовые и видеозвонки, чаты и демонстрация экрана для друзей и сообществ.', 'chat', '#8E7CFF'),
+    ('org.telegram.desktop', 'Telegram', 'Общение', 'Быстрый мессенджер с каналами, группами и звонками.', 'plane', '#2F7FD8'),
+    ('com.google.Chrome', 'Google Chrome', 'Интернет', 'Браузер Google с синхронизацией закладок и паролей.', 'web', '#2F7FD8'),
+    ('org.mozilla.firefox', 'Firefox', 'Интернет', 'Быстрый и приватный браузер.', 'web', '#C9673A'),
     ('com.spotify.Client', 'Spotify', 'Музыка и видео', 'Музыка и подкасты, плейлисты и рекомендации.', 'music', '#2E8B57'),
+    ('com.valvesoftware.Steam', 'Steam', 'Игры', 'Магазин игр. Многие игры для Windows запускаются через Proton.', 'game', '#2E3A52'),
+    ('org.prismlauncher.PrismLauncher', 'Prism Launcher', 'Игры', 'Minecraft: версии, моды и несколько аккаунтов.', 'box', '#3D7A4C'),
+    ('com.usebottles.bottles', 'Bottles', 'Игры', 'Запуск программ и игр для Windows.', 'game', '#8A5A2E'),
     ('org.videolan.VLC', 'VLC', 'Музыка и видео', 'Плеер, который открывает почти любые видео.', 'record', '#C9673A'),
-    ('com.valvesoftware.Steam', 'Steam', 'Игры', 'Магазин игр. Многие игры для Windows идут через Proton.', 'game', '#2E3A52'),
     ('com.obsproject.Studio', 'OBS Studio', 'Творчество', 'Запись экрана и трансляции.', 'record', '#5B4BC4'),
+    ('org.kde.kdenlive', 'Kdenlive', 'Творчество', 'Монтаж видео.', 'record', '#2F6BC4'),
     ('org.gimp.GIMP', 'GIMP', 'Творчество', 'Редактор фотографий и рисунков.', 'brush', '#8A5A2E'),
-    ('org.mozilla.firefox', 'Firefox', 'Работа', 'Быстрый и приватный браузер.', 'web', '#C9673A'),
+    ('org.kde.krita', 'Krita', 'Творчество', 'Цифровое рисование и иллюстрации.', 'brush', '#C9673A'),
+    ('org.blender.Blender', 'Blender', 'Творчество', '3D-моделирование, анимация и рендер.', 'box', '#F2803A'),
     ('org.libreoffice.LibreOffice', 'LibreOffice', 'Работа', 'Документы, таблицы и презентации.', 'notes', '#3D7A4C'),
+    ('md.obsidian.Obsidian', 'Obsidian', 'Работа', 'Заметки и база знаний в Markdown.', 'notes', '#5B4BC4'),
+    ('us.zoom.Zoom', 'Zoom', 'Общение', 'Видеовстречи и конференции.', 'chat', '#2F7FD8'),
+    ('org.qbittorrent.qBittorrent', 'qBittorrent', 'Интернет', 'Загрузка торрентов без рекламы.', 'download', '#2F6BC4'),
     ('com.visualstudio.code', 'VS Code', 'Разработка', 'Редактор кода от Microsoft.', 'code', '#2F6BC4'),
+    ('org.audacityteam.Audacity', 'Audacity', 'Музыка и видео', 'Запись и обработка звука.', 'volume', '#5B4BC4'),
 ]
-CATS = [('Главная', 'home'), ('Общение', 'chat'), ('Игры', 'game'), ('Музыка и видео', 'music'),
-        ('Работа', 'work'), ('Творчество', 'brush'), ('Разработка', 'code'), ('Установленные', 'download')]
+HERO = ['com.discordapp.Discord', 'org.telegram.desktop', 'com.valvesoftware.Steam', 'com.spotify.Client']
+
+CATS = [('Главная', 'home'), ('Общение', 'chat'), ('Интернет', 'web'), ('Игры', 'game'),
+        ('Музыка и видео', 'music'), ('Работа', 'work'), ('Творчество', 'brush'), ('Разработка', 'code'),
+        ('Утилиты', 'gear'), ('Установленные', 'download'), ('Обновления', 'reboot')]
+# AppStream categories -> our sections (first match wins)
+CATMAP = [
+    ('Игры', {'Game'}),
+    ('Общение', {'Chat', 'InstantMessaging', 'Email', 'Telephony', 'VideoConference', 'IRCClient'}),
+    ('Творчество', {'Graphics', '2DGraphics', '3DGraphics', 'Photography', 'RasterGraphics', 'VectorGraphics', 'AudioVideoEditing'}),
+    ('Музыка и видео', {'AudioVideo', 'Audio', 'Video', 'Player', 'Music', 'Recorder'}),
+    ('Разработка', {'Development', 'IDE', 'TextEditor'}),
+    ('Работа', {'Office', 'Finance', 'Education', 'Science', 'WordProcessor', 'Spreadsheet'}),
+    ('Интернет', {'Network', 'WebBrowser', 'FileTransfer', 'P2P'}),
+    ('Утилиты', {'Utility', 'System', 'Settings'}),
+]
+GLYPH = {'Общение': ('chat', '#8E7CFF'), 'Интернет': ('web', '#2F7FD8'), 'Игры': ('game', '#2E3A52'),
+         'Музыка и видео': ('music', '#2E8B57'), 'Работа': ('work', '#3D7A4C'), 'Творчество': ('brush', '#C9673A'),
+         'Разработка': ('code', '#2F6BC4'), 'Утилиты': ('gear', '#4A4870')}
 
 CSS = b"""
 * { font-family: Inter, sans-serif; }
 window.store { background: #14162E; color: #ECEAF6; }
 .side { border-right: 1px solid rgba(255,255,255,0.07); padding: 16px 12px; }
 .side entry { background: rgba(0,0,0,0.28); color: #ECEAF6; border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; min-height: 36px; box-shadow: none; caret-color: #FF9A5C; }
-button.nav { background: none; border: none; box-shadow: none; border-radius: 10px; padding: 8px 12px; }
+button.nav { background: none; border: none; box-shadow: none; border-radius: 10px; padding: 7px 12px; }
 button.nav label { color: #CFCBE6; font-size: 14px; }
 button.nav:hover { background: rgba(255,255,255,0.06); }
 button.nav.active { background: rgba(255,154,92,0.16); }
 button.nav.active label { color: #FFD2B0; font-weight: 700; }
-.hero { background: #1E1B4A; border-radius: 18px; padding: 30px 36px; }
+.count { background: #FF9A5C; color: #2A1406; border-radius: 9px; padding: 0 7px; font-size: 11px; font-weight: 800; }
+.hero { background: #1E1B4A; border-radius: 20px; padding: 30px 36px; }
 .kicker { color: #FF9A5C; font-weight: 700; font-size: 12px; letter-spacing: 1px; }
 .title { font-size: 34px; font-weight: 800; color: #ECEAF6; }
 .text { color: #CFCBE6; font-size: 14px; }
 .small { color: #A9A4C8; font-size: 12px; }
-.h2 { font-size: 18px; font-weight: 700; color: #ECEAF6; }
-.card { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.07); border-radius: 14px; padding: 16px; }
+.h2 { font-size: 19px; font-weight: 800; color: #ECEAF6; }
+.card { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; padding: 16px; }
+button.card { box-shadow: none; }
+button.card:hover { background: rgba(255,255,255,0.10); }
 .appname { font-size: 15px; font-weight: 700; color: #ECEAF6; }
-button.install { background: #FF9A5C; border: none; box-shadow: none; border-radius: 10px; min-height: 36px; }
+.bigname { font-size: 30px; font-weight: 800; color: #ECEAF6; }
+.dot { background: rgba(255,255,255,0.25); border-radius: 4px; min-width: 8px; min-height: 8px; }
+.dot.on { background: #FF9A5C; min-width: 22px; }
+.shot { border-radius: 12px; }
+.group { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); border-radius: 14px; padding: 4px 16px; }
+.row { padding: 9px 0; }
+button.install { background: #FF9A5C; border: none; box-shadow: none; border-radius: 10px; min-height: 36px; padding: 0 18px; }
 button.install label { color: #2A1406; font-weight: 700; }
 button.install:hover { background: #FFB07A; }
-button.open { background: rgba(255,255,255,0.10); border: none; box-shadow: none; border-radius: 10px; min-height: 36px; }
+button.open { background: rgba(255,255,255,0.10); border: none; box-shadow: none; border-radius: 10px; min-height: 36px; padding: 0 16px; }
 button.open label { color: #ECEAF6; font-weight: 700; }
+button.open:hover { background: rgba(255,255,255,0.16); }
+button.back { background: none; border: none; box-shadow: none; padding: 4px 8px; border-radius: 8px; }
+button.back label { color: #FFB07A; font-weight: 700; font-size: 14px; }
+button.back:hover { background: rgba(255,255,255,0.06); }
+button.link { background: none; border: none; box-shadow: none; padding: 0; }
+button.link label { color: #FFB07A; }
 button:disabled { opacity: 0.6; }
 progressbar trough { background: rgba(255,255,255,0.10); border-radius: 3px; min-height: 6px; }
 progressbar progress { background: #FF9A5C; border-radius: 3px; min-height: 6px; }
 scrolledwindow, viewport { background: transparent; border: none; }
+.veil { background: rgba(8,9,24,0.94); }
 """
 
 
-def colored_icon(name, color, size, inner):
-    """Rounded square with a white line icon (matches the VoidOS design)."""
-    box = Gtk.EventBox()
-    da = Gtk.DrawingArea()
-    da.set_size_request(size, size)
-    pb = GdkPixbuf.Pixbuf.new_from_file_at_size(f'{ICONS}/{name}-w.svg', inner, inner)
+# ------------------------------------------------------------------ catalog
+def section_of(cats):
+    for name, keys in CATMAP:
+        if cats & keys:
+            return name
+    return 'Утилиты'
+
+
+def _pick_lang(elems):
+    """Of sibling elements with/without xml:lang, take the Russian ones if any, else untranslated."""
+    xl = '{http://www.w3.org/XML/1998/namespace}lang'
+    ru = [e for e in elems if (e.get(xl) or '').split('_')[0] == LANG]
+    return ru or [e for e in elems if not e.get(xl)]
+
+
+def _text(e):
+    return re.sub(r'\s+', ' ', ''.join(e.itertext())).strip()
+
+
+def parse_component(c, icon_dir):
+    # the Flatpak ref is the reliable id (org.telegram.desktop really ends in .desktop)
+    bundle = next((b.text for b in c.findall('bundle') if b.get('type') == 'flatpak' and b.text), '')
+    aid = bundle.split('/')[1] if bundle.count('/') >= 3 else (c.findtext('id') or '').strip()
+    names = _pick_lang(c.findall('name'))
+    sums = _pick_lang(c.findall('summary'))
+    desc = []
+    d = c.find('description')
+    if d is not None:
+        xl = '{http://www.w3.org/XML/1998/namespace}lang'
+        # Russian paragraphs and list items if the description has any, else the original ones
+        ru = any((e.get(xl) or '').split('_')[0] == LANG for e in d.iter())
+        want = (lambda e: (e.get(xl) or '').split('_')[0] == LANG) if ru else (lambda e: not e.get(xl))
+        for e in d:
+            if e.tag == 'p' and want(e):
+                t = _text(e)
+                if t:
+                    desc.append(t)
+            elif e.tag in ('ul', 'ol'):
+                for li in e.findall('li'):
+                    t = _text(li)
+                    if t and want(li):
+                        desc.append('•  ' + t)
+    icon = None
+    for ic in c.findall('icon'):
+        if ic.get('type') == 'cached' and ic.text:
+            for size in ('128x128', '64x64'):
+                p = os.path.join(icon_dir, size, ic.text.strip())
+                if os.path.exists(p):
+                    icon = p
+                    break
+            if icon and '128x128' in icon:
+                break
+    shots = []
+    for s in c.findall('screenshots/screenshot'):
+        imgs = s.findall('image')
+        src = next((i.text for i in imgs if i.get('type') == 'source'), None)
+        thumbs = [(int(i.get('width') or 0), i.text) for i in imgs if i.get('type') == 'thumbnail']
+        thumbs.sort()
+        thumb = next((u for w, u in thumbs if w >= 600), thumbs[-1][1] if thumbs else src)
+        if thumb or src:
+            shots.append([thumb or src, src or thumb])
+    cats = {x.text for x in c.findall('categories/category') if x.text}
+    dev = c.findtext('developer/name') or c.findtext('developer_name') or ''
+    rel = c.find('releases/release')
+    verified = any(v.get('key') == 'flathub::verification::verified' and v.text == 'true'
+                   for v in c.findall('custom/value') + c.findall('metadata/value'))
+    return {
+        'id': aid, 'name': names[0].text.strip() if names and names[0].text else aid,
+        'summary': sums[0].text.strip() if sums and sums[0].text else '', 'desc': desc[:14],
+        'icon': icon, 'shots': shots[:6], 'cat': section_of(cats), 'dev': dev.strip(),
+        'version': rel.get('version', '') if rel is not None else '',
+        'time': int(rel.get('timestamp') or 0) if rel is not None else 0,
+        'license': c.findtext('project_license') or '',
+        'home': next((u.text for u in c.findall('url') if u.get('type') == 'homepage'), ''),
+        'verified': verified,
+    }
+
+
+def load_catalog():
+    """Parse Flathub's AppStream file (cached as JSON next to it, by mtime)."""
+    for base in APPSTREAM:
+        for fn in ('appstream.xml.gz', 'appstream.xml'):
+            path = os.path.join(base, fn)
+            if not os.path.exists(path):
+                continue
+            stamp = f'{path}:{os.path.getmtime(path)}'
+            cache = os.path.join(CACHE, 'catalog.json')
+            try:
+                data = json.load(open(cache))
+                if data.get('stamp') == stamp:
+                    return data['apps']
+            except Exception:
+                pass
+            apps, complete = {}, True
+            try:
+                f = gzip.open(path) if fn.endswith('.gz') else open(path, 'rb')
+                for _ev, el in ET.iterparse(f):
+                    if el.tag != 'component':
+                        continue
+                    if el.get('type') in ('desktop-application', 'desktop', 'console-application'):
+                        try:
+                            a = parse_component(el, os.path.join(base, 'icons'))
+                            if a['id']:
+                                apps[a['id']] = a
+                        except Exception:
+                            pass
+                    el.clear()
+            except Exception:          # damaged or half-downloaded file: keep what we got
+                complete = False
+            if not complete:
+                return apps
+            os.makedirs(CACHE, exist_ok=True)
+            try:
+                json.dump({'stamp': stamp, 'apps': apps}, open(cache, 'w'), ensure_ascii=False)
+            except OSError:
+                pass
+            return apps
+    return {}
+
+
+def builtin_catalog():
+    return {p[0]: {'id': p[0], 'name': p[1], 'summary': p[3], 'desc': [p[3]], 'icon': None, 'shots': [],
+                   'cat': p[2], 'dev': '', 'version': '', 'time': 0, 'license': '', 'home': '', 'verified': True}
+            for p in PICKS}
+
+
+# ------------------------------------------------------------------ images
+_pix = {}
+_sem = threading.Semaphore(4)
+
+
+def fetch(url):
+    """Download an image once into the cache; return the file path or None."""
+    os.makedirs(os.path.join(CACHE, 'img'), exist_ok=True)
+    path = os.path.join(CACHE, 'img', hashlib.sha1(url.encode()).hexdigest())
+    if os.path.exists(path) and os.path.getsize(path) > 0:
+        return path
+    with _sem:
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'VoidOS-Store/0.8'})
+            data = urllib.request.urlopen(req, timeout=20).read()
+            open(path + '.part', 'wb').write(data)
+            os.replace(path + '.part', path)
+            return path
+        except Exception:
+            return None
+
+
+def tile(glyph, color, size):
+    """Our rounded tile with a white line glyph (icon for apps without one)."""
+    key = ('tile', glyph, color, size)
+    if key in _pix:
+        return _pix[key]
+    import cairo
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    cr = cairo.Context(surf)
+    r = size * 0.25
+    cr.new_sub_path()
+    for (x, y, a) in ((size - r, r, -math.pi / 2), (size - r, size - r, 0), (r, size - r, math.pi / 2), (r, r, math.pi)):
+        cr.arc(x, y, r, a, a + math.pi / 2)
+    cr.close_path()
     rgba = Gdk.RGBA()
     rgba.parse(color)
-
-    def draw(w, cr):
-        r = size * 0.28
-        cr.new_sub_path()
-        import math
-        for (x, y, a) in ((size - r, r, -math.pi / 2), (size - r, size - r, 0), (r, size - r, math.pi / 2), (r, r, math.pi)):
-            cr.arc(x, y, r, a, a + math.pi / 2)
-        cr.close_path()
-        cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 1)
-        cr.fill()
+    cr.set_source_rgb(rgba.red, rgba.green, rgba.blue)
+    cr.fill()
+    inner = int(size * 0.5)
+    try:
+        pb = GdkPixbuf.Pixbuf.new_from_file_at_size(f'{ICONS}/{glyph}-w.svg', inner, inner)
         Gdk.cairo_set_source_pixbuf(cr, pb, (size - inner) / 2, (size - inner) / 2)
         cr.paint()
-    da.connect('draw', draw)
-    box.add(da)
-    return box
+    except Exception:
+        pass
+    pb = Gdk.pixbuf_get_from_surface(surf, 0, 0, size, size)
+    _pix[key] = pb
+    return pb
+
+
+def app_icon(app, size):
+    key = ('icon', app['id'], app.get('icon'), size)
+    if key not in _pix:
+        pb = None
+        if app.get('icon'):
+            try:
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_size(app['icon'], size, size)
+            except Exception:
+                pb = None
+        if pb is None:
+            pick = next((p for p in PICKS if p[0] == app['id']), None)
+            g, c = (pick[4], pick[5]) if pick else GLYPH.get(app.get('cat'), ('box', '#4A4870'))
+            pb = tile(g, c, size)
+        _pix[key] = pb
+    return Gtk.Image.new_from_pixbuf(_pix[key])
 
 
 def label(text, cls, **kw):
-    l = Gtk.Label(label=text, xalign=0, **kw)
+    kw.setdefault('xalign', 0)
+    l = Gtk.Label(label=text, **kw)
     l.get_style_context().add_class(cls)
     return l
 
 
+def css_btn(text, cls, cb):
+    b = Gtk.Button(label=text)
+    b.get_style_context().add_class(cls)
+    b.connect('clicked', lambda *_: cb())
+    return b
+
+
+# ------------------------------------------------------------------ window
 class Store(Gtk.Window):
     def __init__(self):
-        super().__init__(title='Магазин VoidOS')
-        self.set_default_size(1180, 760)
+        super().__init__(title='Магазин')
+        self.set_default_size(1180, 780)
         self.get_style_context().add_class('store')
-        self.installed = set()
+        try:
+            self.set_icon_from_file('/usr/share/voidos/apps/store.svg')
+        except Exception:
+            pass
+        self.catalog = builtin_catalog()
+        self.full = False                 # Flathub data loaded
+        self.installed = {}               # id -> (name, version)
+        self.updates = set()
         self.busy = {}
-        self.cat = 'Главная'
+        self.view = ('cat', 'Главная')
+        self.history = []
+        self.hero_i = 0
+        self.shown = 48
 
+        self.overlay = Gtk.Overlay()
+        self.add(self.overlay)
         root = Gtk.Box()
-        self.add(root)
-        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.overlay.add(root)
+        self.veil = None
+        self.connect('key-press-event', self.on_key)
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
         side.get_style_context().add_class('side')
-        side.set_size_request(230, -1)
+        side.set_size_request(232, -1)
         root.pack_start(side, False, False, 0)
         self.search = Gtk.SearchEntry(placeholder_text='Поиск приложений')
-        self.search.connect('search-changed', lambda *_: self.render())
+        self.search.connect('search-changed', self.on_search)
         side.pack_start(self.search, False, False, 8)
-        self.navs = {}
+        self.navs, self.counts = {}, {}
         for name, ic in CATS:
             b = Gtk.Button()
             b.get_style_context().add_class('nav')
             h = Gtk.Box(spacing=10)
-            h.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(f'{ICONS}/{ic}-{"d" if voidtheme.is_light() else "w"}.svg', 17, 17)), False, False, 0)
+            h.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(
+                f'{ICONS}/{ic}-{"d" if voidtheme.is_light() else "w"}.svg', 17, 17)), False, False, 0)
             h.pack_start(Gtk.Label(label=name, xalign=0), True, True, 0)
+            cnt = Gtk.Label()
+            cnt.get_style_context().add_class('count')
+            cnt.set_no_show_all(True)
+            h.pack_end(cnt, False, False, 0)
+            self.counts[name] = cnt
             b.add(h)
-            b.connect('clicked', lambda _b, n=name: self.set_cat(n))
+            b.connect('clicked', lambda _b, n=name: self.go(('cat', n), reset=True))
             side.pack_start(b, False, False, 0)
             self.navs[name] = b
         self.status = label('', 'small', wrap=True)
         side.pack_end(self.status, False, False, 0)
 
-        sw = Gtk.ScrolledWindow()
-        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        root.pack_start(sw, True, True, 0)
+        self.sw = Gtk.ScrolledWindow()
+        self.sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        root.pack_start(self.sw, True, True, 0)
         self.main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=22, margin=28)
-        sw.add(self.main)
+        self.sw.add(self.main)
 
-        self.set_cat('Главная')
+        self.render()
         threading.Thread(target=self.prepare, daemon=True).start()
+        GLib.timeout_add_seconds(7, self.rotate_hero)
 
-    # --- flatpak helpers -------------------------------------------------
+    # --- flatpak --------------------------------------------------------------
+    def say(self, text):
+        GLib.idle_add(self.status.set_text, text)
+
     def prepare(self):
-        GLib.idle_add(self.status.set_text, 'Подключаю Flathub…')
-        r = subprocess.run(['flatpak', 'remote-add', '--user', '--if-not-exists', 'flathub', FLATHUB], capture_output=True, text=True)
-        msg = 'Flathub подключён' if r.returncode == 0 else 'Нет связи с Flathub. Проверьте интернет.'
-        GLib.idle_add(self.status.set_text, msg)
+        cat = load_catalog()                          # what we already have on disk
+        if cat:
+            GLib.idle_add(self.set_catalog, cat)
+        self.say('Подключаю Flathub…')
+        r = subprocess.run(['flatpak', 'remote-add', '--user', '--if-not-exists', 'flathub', FLATHUB],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            self.say('Нет связи с Flathub. Проверьте интернет.')
+        else:
+            self.say('Загружаю каталог…' if not cat else 'Обновляю каталог…')
+            try:
+                subprocess.run(['flatpak', 'update', '--user', '--appstream', 'flathub'], capture_output=True, timeout=600)
+            except subprocess.TimeoutExpired:
+                pass
+            cat2 = load_catalog()
+            if cat2:
+                GLib.idle_add(self.set_catalog, cat2)
+                self.say(f'Flathub: {len(cat2)} приложений')
+            elif not cat:
+                self.say('Каталог Flathub недоступен — показаны популярные приложения.')
         self.refresh_installed()
 
-    def refresh_installed(self):
-        r = subprocess.run(['flatpak', 'list', '--app', '--columns=application'], capture_output=True, text=True)
-        self.installed = set(r.stdout.split())
-        GLib.idle_add(self.render)
+    def set_catalog(self, cat):
+        cat = dict(cat)
+        for p in PICKS:                                # our Russian blurbs for the picks
+            if p[0] in cat and not re.search('[а-яё]', cat[p[0]]['summary'], re.I):
+                cat[p[0]]['summary'] = p[3]
+        for aid, b in builtin_catalog().items():      # picks Flathub doesn't list (yet)
+            cat.setdefault(aid, b)
+        self.catalog, self.full = cat, True
+        if self.view[0] != 'app':
+            self.render()
 
-    def run_flatpak(self, app_id, name, args, verb_busy, ok_text, fail_text):
-        self.busy[app_id] = [verb_busy, 0.0]
-        self.render()
+    def refresh_installed(self):
+        r = subprocess.run(['flatpak', 'list', '--app', '--columns=application,name,version'],
+                           capture_output=True, text=True)
+        inst = {}
+        for line in r.stdout.splitlines():
+            p = line.split('\t')
+            if p and p[0]:
+                inst[p[0]] = (p[1] if len(p) > 1 else p[0], p[2] if len(p) > 2 else '')
+        u = subprocess.run(['flatpak', 'remote-ls', '--updates', '--app', '--columns=application'],
+                           capture_output=True, text=True)
+        self.installed = inst
+        self.updates = {x for x in u.stdout.split() if x in inst}
+        GLib.idle_add(self.after_refresh)
+
+    def after_refresh(self):
+        n = len(self.updates)
+        c = self.counts['Обновления']
+        c.set_text(str(n))
+        c.set_visible(n > 0)
+        if not self.busy:
+            self.render(keep_scroll=True)
+
+    def run_flatpak(self, app_id, name, args, verb, ok_text, fail_text):
+        self.busy[app_id] = [verb, 0.0]
+        self.render(keep_scroll=True)
 
         def work():
             if args[0] == 'install':
@@ -153,46 +451,83 @@ class Store(Gtk.Window):
                 m = re.findall(r'(\d{1,3})%', line)
                 if m and app_id in self.busy:
                     self.busy[app_id][1] = min(1.0, int(m[-1]) / 100)
-                if line:
-                    GLib.idle_add(self.status.set_text, f'{name}: {line[-70:]}')
             ok = p.wait() == 0
+            if ok and args[0] == 'install':
+                subprocess.run(['voidos-apps-integrate'], capture_output=True)
             self.busy.pop(app_id, None)
-            GLib.idle_add(self.status.set_text, (ok_text if ok else fail_text).format(name))
+            self.say((ok_text if ok else fail_text).format(name))
             self.refresh_installed()
         threading.Thread(target=work, daemon=True).start()
 
-    def install(self, app_id, name):
-        self.run_flatpak(app_id, name, ['install', '--user', '-y', '--noninteractive', 'flathub', app_id],
-                         'Устанавливается…', '{} установлен — откройте его кнопкой «Открыть» или из меню', 'Не удалось установить {}. Проверьте интернет.')
+    def install(self, a):
+        self.run_flatpak(a['id'], a['name'], ['install', '--user', '-y', '--noninteractive', 'flathub', a['id']],
+                         'Устанавливается…', '{} установлен — он уже в Launchpad', 'Не удалось установить {}. Проверьте интернет.')
 
-    def uninstall(self, app_id, name):
-        self.run_flatpak(app_id, name, ['uninstall', '-y', '--noninteractive', app_id],
+    def uninstall(self, a):
+        self.run_flatpak(a['id'], a['name'], ['uninstall', '-y', '--noninteractive', a['id']],
                          'Удаляется…', '{} удалён', 'Не удалось удалить {}')
 
-    def open_app(self, app_id):
-        subprocess.Popen(['flatpak', 'run', app_id], start_new_session=True)
+    def update(self, a):
+        self.run_flatpak(a['id'], a['name'], ['update', '-y', '--noninteractive', a['id']],
+                         'Обновляется…', '{} обновлён', 'Не удалось обновить {}')
 
-    # --- UI ----------------------------------------------------------------
-    def set_cat(self, name):
-        self.cat = name
-        for n, b in self.navs.items():
-            ctx = b.get_style_context()
-            (ctx.add_class if n == name else ctx.remove_class)('active')
+    def update_all(self):
+        self.run_flatpak('*', 'Все приложения', ['update', '-y', '--noninteractive'],
+                         'Обновляется…', '{}: обновлено', 'Не удалось обновить')
+
+    def open_app(self, a):
+        subprocess.Popen(['flatpak', 'run', a['id']], start_new_session=True)
+
+    def app(self, app_id):
+        a = self.catalog.get(app_id)
+        if a is None:
+            name, ver = self.installed.get(app_id, (app_id, ''))
+            a = {'id': app_id, 'name': name, 'summary': '', 'desc': [], 'icon': None, 'shots': [], 'cat': 'Утилиты',
+                 'dev': '', 'version': ver, 'time': 0, 'license': '', 'home': '', 'verified': False}
+        return a
+
+    # --- navigation -------------------------------------------------------------
+    def go(self, view, reset=False):
+        if reset:
+            self.history = []
+            self.shown = 48
+            if self.search.get_text():
+                self.search.handler_block_by_func(self.on_search)
+                self.search.set_text('')
+                self.search.handler_unblock_by_func(self.on_search)
+        elif self.view != view:
+            self.history.append(self.view)
+        self.view = view
         self.render()
 
-    def button_for(self, app_id, name):
-        if app_id in self.busy:
-            text, frac = self.busy[app_id]
-            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    def back(self):
+        self.view = self.history.pop() if self.history else ('cat', 'Главная')
+        self.render()
+
+    def on_search(self, e):
+        q = e.get_text().strip()
+        self.shown = 48
+        self.history = []
+        self.view = ('search', q) if q else ('cat', 'Главная')
+        self.render()
+
+    # --- widgets ----------------------------------------------------------------
+    def action_for(self, a, big=False):
+        aid = a['id']
+        if aid in self.busy or ('*' in self.busy and aid in self.updates):
+            key = aid if aid in self.busy else '*'
+            text, _ = self.busy[key]
+            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, valign=Gtk.Align.CENTER)
+            b.set_size_request(180 if big else -1, -1)
             lbl = label(text, 'small')
             b.pack_start(lbl, False, False, 0)
             pbar = Gtk.ProgressBar()
             b.pack_start(pbar, False, False, 0)
 
             def tick():
-                if app_id not in self.busy:
+                if key not in self.busy:
                     return False
-                t, f = self.busy[app_id]
+                t, f = self.busy[key]
                 if f > 0:
                     pbar.set_fraction(f)
                     lbl.set_text(f'{t} {int(f * 100)}%')
@@ -201,77 +536,344 @@ class Store(Gtk.Window):
                 return True
             GLib.timeout_add(200, tick)
             return b
-        if app_id in self.installed:
-            b = Gtk.Box(spacing=8)
-            o = Gtk.Button(label='Открыть')
-            o.get_style_context().add_class('install')
-            o.connect('clicked', lambda *_: self.open_app(app_id))
-            b.pack_start(o, True, True, 0)
-            u = Gtk.Button(label='Удалить')
-            u.get_style_context().add_class('open')
-            u.connect('clicked', lambda *_: self.uninstall(app_id, name))
-            b.pack_start(u, False, False, 0)
-            return b
-        b = Gtk.Button(label='Установить')
-        b.get_style_context().add_class('install')
-        b.connect('clicked', lambda *_: self.install(app_id, name))
+        box = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
+        if aid in self.installed:
+            box.pack_start(css_btn('Открыть', 'install', lambda: self.open_app(a)), True, True, 0)
+            if aid in self.updates:
+                box.pack_start(css_btn('Обновить', 'open', lambda: self.update(a)), False, False, 0)
+            if big:
+                box.pack_start(css_btn('Удалить', 'open', lambda: self.uninstall(a)), False, False, 0)
+        else:
+            box.pack_start(css_btn('Установить', 'install', lambda: self.install(a)), True, True, 0)
+        return box
+
+    def card(self, a):
+        b = Gtk.Button()
+        b.get_style_context().add_class('card')
+        b.set_relief(Gtk.ReliefStyle.NONE)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        top = Gtk.Box(spacing=12)
+        top.pack_start(app_icon(a, 52), False, False, 0)
+        t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
+        t.pack_start(label(a['name'], 'appname', ellipsize=Pango.EllipsizeMode.END, max_width_chars=20), False, False, 0)
+        sub = a['cat'] + ('  ·  установлено' if a['id'] in self.installed else '')
+        t.pack_start(label(sub, 'small'), False, False, 0)
+        top.pack_start(t, True, True, 0)
+        v.pack_start(top, False, False, 0)
+        v.pack_start(label(a['summary'] or ' ', 'text', wrap=True, max_width_chars=26, lines=2,
+                           ellipsize=Pango.EllipsizeMode.END, yalign=0), True, True, 0)
+        b.add(v)
+        b.connect('clicked', lambda *_: self.go(('app', a['id'])))
         return b
 
-    def render(self):
+    def grid(self, apps):
+        g = Gtk.FlowBox(max_children_per_line=4, min_children_per_line=3, selection_mode=Gtk.SelectionMode.NONE,
+                        row_spacing=14, column_spacing=14, homogeneous=True)
+        for a in apps:
+            g.add(self.card(a))
+        return g
+
+    def hero(self):
+        ids = [i for i in HERO if i in self.catalog] or [PICKS[0][0]]
+        a = self.app(ids[self.hero_i % len(ids)])
+        box = Gtk.Box(spacing=30)
+        box.get_style_context().add_class('hero')
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, valign=Gtk.Align.CENTER)
+        v.pack_start(label('ВЫБОР РЕДАКЦИИ', 'kicker'), False, False, 0)
+        v.pack_start(label(a['name'], 'title'), False, False, 0)
+        pick = next((p for p in PICKS if p[0] == a['id']), None)
+        v.pack_start(label(pick[3] if pick else a['summary'], 'text', wrap=True, max_width_chars=48), False, False, 0)
+        row = Gtk.Box(spacing=10, margin_top=6)
+        row.pack_start(self.action_for(a, big=True), False, False, 0)
+        row.pack_start(css_btn('Подробнее', 'open', lambda: self.go(('app', a['id']))), False, False, 0)
+        v.pack_start(row, False, False, 0)
+        dots = Gtk.Box(spacing=6, margin_top=10)
+        for i in range(len(ids)):
+            d = Gtk.Box()
+            d.get_style_context().add_class('dot')
+            if i == self.hero_i % len(ids):
+                d.get_style_context().add_class('on')
+            dots.pack_start(d, False, False, 0)
+        v.pack_start(dots, False, False, 0)
+        box.pack_start(v, True, True, 0)
+        box.pack_end(app_icon(a, 128), False, False, 0)
+        return box
+
+    def rotate_hero(self):
+        if self.view == ('cat', 'Главная') and not self.busy and getattr(self, 'hero_box', None):
+            self.hero_i += 1
+            parent = self.hero_box.get_parent()
+            if parent is not None:
+                pos = parent.get_children().index(self.hero_box)
+                parent.remove(self.hero_box)
+                self.hero_box = self.hero()
+                parent.pack_start(self.hero_box, False, False, 0)
+                parent.reorder_child(self.hero_box, pos)
+                self.hero_box.show_all()
+        return True
+
+    # --- pages ------------------------------------------------------------------
+    def render(self, keep_scroll=False):
+        adj = self.sw.get_vadjustment()
+        pos = adj.get_value() if keep_scroll else 0
         for c in self.main.get_children():
             self.main.remove(c)
-        q = self.search.get_text().strip().lower()
-        apps = APPS
-        if q:
-            apps = [a for a in APPS if q in (a[1] + a[2] + a[3]).lower()]
-        elif self.cat == 'Установленные':
-            apps = [a for a in APPS if a[0] in self.installed]
-        elif self.cat != 'Главная':
-            apps = [a for a in APPS if a[2] == self.cat]
-
-        if self.cat == 'Главная' and not q:
-            d = APPS[0]
-            hero = Gtk.Box(spacing=30)
-            hero.get_style_context().add_class('hero')
-            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-            v.pack_start(label('ВЫБОР НЕДЕЛИ', 'kicker'), False, False, 0)
-            v.pack_start(label(d[1], 'title'), False, False, 0)
-            v.pack_start(label('Голосовые и видеозвонки, чаты и демонстрация экрана\nдля друзей и сообществ.', 'text'), False, False, 0)
-            bb = Gtk.Box(margin_top=6)
-            btn = self.button_for(d[0], d[1])
-            btn.set_size_request(180, -1)
-            bb.pack_start(btn, False, False, 0)
-            v.pack_start(bb, False, False, 0)
-            hero.pack_start(v, True, True, 0)
-            hero.pack_end(colored_icon(d[4], d[5], 120, 60), False, False, 0)
-            self.main.pack_start(hero, False, False, 0)
-            title = 'Популярное'
+        self.hero_box = None
+        kind, arg = self.view
+        for n, b in self.navs.items():
+            ctx = b.get_style_context()
+            (ctx.add_class if kind == 'cat' and n == arg else ctx.remove_class)('active')
+        if kind == 'app':
+            self.page_app(self.app(arg))
+        elif kind == 'search':
+            self.page_search(arg)
+        elif arg == 'Главная':
+            self.page_home()
+        elif arg == 'Установленные':
+            self.page_installed()
+        elif arg == 'Обновления':
+            self.page_updates()
         else:
-            title = 'Результаты поиска' if q else self.cat
-        self.main.pack_start(label(title, 'h2'), False, False, 0)
+            self.page_cat(arg)
+        self.main.show_all()
+        GLib.idle_add(adj.set_value, pos)
+
+    def head(self, text, sub=None):
+        self.main.pack_start(label(text, 'h2'), False, False, 0)
+        if sub:
+            self.main.pack_start(label(sub, 'small', wrap=True), False, False, 0)
+
+    def page_home(self):
+        self.hero_box = self.hero()
+        self.main.pack_start(self.hero_box, False, False, 0)
+        self.head('Популярное')
+        self.main.pack_start(self.grid([self.app(p[0]) for p in PICKS[:12]]), False, False, 0)
+        if self.full:
+            fresh = sorted((a for a in self.catalog.values() if a['verified'] and a['icon']),
+                           key=lambda a: -a['time'])[:8]
+            if fresh:
+                self.head('Новые версии', 'Приложения, которые недавно обновились на Flathub')
+                self.main.pack_start(self.grid(fresh), False, False, 0)
+        else:
+            self.head('Каталог загружается',
+                      'Когда загрузится каталог Flathub, здесь появятся тысячи приложений, их описания и скриншоты.')
+
+    def ranked(self, apps):
+        picks = [p[0] for p in PICKS]
+        return sorted(apps, key=lambda a: (a['id'] not in picks, picks.index(a['id']) if a['id'] in picks else 0,
+                                           not a['verified'], not a['icon'], a['name'].lower()))
+
+    def more(self, total):
+        if total > self.shown:
+            row = Gtk.Box(halign=Gtk.Align.CENTER)
+
+            def more():
+                self.shown += 48
+                self.render(keep_scroll=True)
+            row.pack_start(css_btn(f'Показать ещё ({total - self.shown})', 'open', more), False, False, 0)
+            self.main.pack_start(row, False, False, 0)
+
+    def page_cat(self, cat):
+        apps = self.ranked([a for a in self.catalog.values() if a['cat'] == cat])
+        self.head(cat, f'{len(apps)} приложений' if self.full else None)
         if not apps:
             self.main.pack_start(label('Здесь пока пусто.', 'text'), False, False, 0)
-        grid = Gtk.FlowBox(max_children_per_line=4, min_children_per_line=3, selection_mode=Gtk.SelectionMode.NONE,
-                           row_spacing=14, column_spacing=14, homogeneous=True)
-        for a in apps:
-            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-            card.get_style_context().add_class('card')
-            top = Gtk.Box(spacing=12)
-            top.pack_start(colored_icon(a[4], a[5], 50, 26), False, False, 0)
-            t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
-            t.pack_start(label(a[1], 'appname'), False, False, 0)
-            t.pack_start(label(a[2], 'small'), False, False, 0)
-            top.pack_start(t, False, False, 0)
-            card.pack_start(top, False, False, 0)
-            card.pack_start(label(a[3], 'text', wrap=True, max_width_chars=26, lines=3), True, True, 0)
-            card.pack_start(self.button_for(a[0], a[1]), False, False, 0)
-            grid.add(card)
-        self.main.pack_start(grid, False, False, 0)
-        self.main.show_all()
+        self.main.pack_start(self.grid(apps[:self.shown]), False, False, 0)
+        self.more(len(apps))
+
+    def page_search(self, q):
+        ql = q.lower()
+        scored = []
+        for a in self.catalog.values():
+            n = a['name'].lower()
+            if n.startswith(ql):
+                s = 0
+            elif ql in n:
+                s = 1
+            elif ql in a['id'].lower():
+                s = 2
+            elif ql in a['summary'].lower():
+                s = 3
+            else:
+                continue
+            scored.append((s, not a['verified'], not a['icon'], n, a))
+        scored.sort(key=lambda x: x[:4])
+        apps = [x[-1] for x in scored]
+        self.head(f'Поиск: «{q}»', f'Найдено: {len(apps)}' if apps else 'Ничего не нашлось. Попробуйте по-английски, например «discord».')
+        self.main.pack_start(self.grid(apps[:self.shown]), False, False, 0)
+        self.more(len(apps))
+
+    def page_installed(self):
+        apps = sorted((self.app(i) for i in self.installed), key=lambda a: a['name'].lower())
+        self.head('Установленные', 'Программы из Магазина. Они открываются из Launchpad, как и встроенные.')
+        if not apps:
+            self.main.pack_start(label('Пока ничего не установлено.', 'text'), False, False, 0)
+        self.main.pack_start(self.grid(apps), False, False, 0)
+
+    def page_updates(self):
+        apps = sorted((self.app(i) for i in self.updates), key=lambda a: a['name'].lower())
+        if not apps:
+            self.head('Обновления', 'Все приложения обновлены.')
+            return
+        top = Gtk.Box(spacing=12)
+        top.pack_start(label(f'Обновления: {len(apps)}', 'h2'), False, False, 0)
+        if '*' not in self.busy:
+            top.pack_end(css_btn('Обновить всё', 'install', self.update_all), False, False, 0)
+        self.main.pack_start(top, False, False, 0)
+        self.main.pack_start(self.grid(apps), False, False, 0)
+
+    def page_app(self, a):
+        bar = Gtk.Box()
+        bar.pack_start(css_btn('‹  Назад', 'back', self.back), False, False, 0)
+        self.main.pack_start(bar, False, False, 0)
+        head = Gtk.Box(spacing=22)
+        head.pack_start(app_icon(a, 112), False, False, 0)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, valign=Gtk.Align.CENTER)
+        v.pack_start(label(a['name'], 'bigname', wrap=True), False, False, 0)
+        v.pack_start(label(a['summary'], 'text', wrap=True, max_width_chars=60), False, False, 0)
+        meta = ' · '.join(x for x in (a['dev'], a['cat'], '✓ проверенный разработчик' if a['verified'] and self.full else '') if x)
+        if meta:
+            v.pack_start(label(meta, 'small'), False, False, 0)
+        head.pack_start(v, True, True, 0)
+        head.pack_end(self.action_for(a, big=True), False, False, 0)
+        self.main.pack_start(head, False, False, 0)
+
+        if a['shots']:
+            strip = Gtk.Box(spacing=14)
+            for thumb, full in a['shots']:
+                strip.pack_start(self.shot(thumb, full), False, False, 0)
+            sc = Gtk.ScrolledWindow()
+            sc.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+            sc.set_min_content_height(300)
+            sc.add(strip)
+            self.main.pack_start(sc, False, False, 0)
+        elif not self.full:
+            self.main.pack_start(label('Скриншоты и подробное описание появятся, когда загрузится каталог Flathub.',
+                                       'small', wrap=True), False, False, 0)
+
+        if a['desc']:
+            self.main.pack_start(label('Описание', 'h2'), False, False, 0)
+            d = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            for p in a['desc']:
+                d.pack_start(label(p, 'text', wrap=True, max_width_chars=90, selectable=False), False, False, 0)
+            self.main.pack_start(d, False, False, 0)
+
+        info = [('Версия', a['version'] or self.installed.get(a['id'], ('', ''))[1]), ('Разработчик', a['dev']),
+                ('Лицензия', 'Свободная' if a['license'] and 'LicenseRef-proprietary' not in a['license'] else
+                 ('Проприетарная' if a['license'] else '')),
+                ('Идентификатор', a['id'])]
+        info = [(k, v) for k, v in info if v]
+        if info or a['home']:
+            self.main.pack_start(label('Информация', 'h2'), False, False, 0)
+            g = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            g.get_style_context().add_class('group')
+            for k, val in info:
+                r = Gtk.Box(spacing=12)
+                r.get_style_context().add_class('row')
+                r.pack_start(label(k, 'small'), False, False, 0)
+                r.pack_end(label(val, 'text', ellipsize=Pango.EllipsizeMode.END, max_width_chars=60), False, False, 0)
+                g.pack_start(r, False, False, 0)
+            if a['home']:
+                r = Gtk.Box(spacing=12)
+                r.get_style_context().add_class('row')
+                r.pack_start(label('Сайт', 'small'), False, False, 0)
+                r.pack_end(css_btn(re.sub(r'^https?://(www\.)?', '', a['home']).rstrip('/'), 'link',
+                                   lambda: subprocess.Popen(['xdg-open', a['home']])), False, False, 0)
+                g.pack_start(r, False, False, 0)
+            self.main.pack_start(g, False, False, 0)
+
+    def shot(self, thumb, full, H=280):
+        box = Gtk.EventBox()
+        holder = Gtk.Box()
+        holder.set_size_request(int(H * 16 / 9), H)
+        spin = Gtk.Spinner(active=True, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, hexpand=True)
+        holder.pack_start(spin, True, True, 0)
+        box.add(holder)
+
+        def loaded(path):
+            if path is None:
+                spin.destroy()
+                holder.pack_start(label('Не удалось загрузить скриншот', 'small', halign=Gtk.Align.CENTER), True, True, 0)
+                holder.show_all()
+                return
+            key = ('shot', thumb, H)
+            try:
+                if key not in _pix:
+                    pb = GdkPixbuf.Pixbuf.new_from_file(path)
+                    w = max(1, int(pb.get_width() * H / pb.get_height()))
+                    _pix[key] = pb.scale_simple(w, H, GdkPixbuf.InterpType.BILINEAR)
+                pb = _pix[key]
+            except Exception:
+                spin.destroy()
+                return
+            spin.destroy()
+            holder.set_size_request(pb.get_width(), H)
+            holder.pack_start(self.rounded(pb), False, False, 0)
+            holder.show_all()
+        threading.Thread(target=lambda: GLib.idle_add(loaded, fetch(thumb)), daemon=True).start()
+        box.connect('button-press-event', lambda *_: self.viewer(full))
+        return box
+
+    @staticmethod
+    def rounded(pb, r=12):
+        da = Gtk.DrawingArea()
+        w, h = pb.get_width(), pb.get_height()
+        da.set_size_request(w, h)
+
+        def draw(_w, cr):
+            cr.new_sub_path()
+            for (x, y, a) in ((w - r, r, -math.pi / 2), (w - r, h - r, 0), (r, h - r, math.pi / 2), (r, r, math.pi)):
+                cr.arc(x, y, r, a, a + math.pi / 2)
+            cr.close_path()
+            cr.clip()
+            Gdk.cairo_set_source_pixbuf(cr, pb, 0, 0)
+            cr.paint()
+        da.connect('draw', draw)
+        return da
+
+    def on_key(self, _w, e):
+        if e.keyval == Gdk.KEY_Escape:
+            if self.veil is not None:
+                self.close_viewer()
+            elif self.view[0] == 'app':
+                self.back()
+
+    def close_viewer(self):
+        if self.veil is not None:
+            self.veil.destroy()
+            self.veil = None
+
+    def viewer(self, url):
+        """Full-size screenshot over the store window; a click or Esc closes it."""
+        self.close_viewer()
+        W, H = self.get_size()
+        ev = Gtk.EventBox()
+        ev.get_style_context().add_class('veil')
+        holder = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        holder.pack_start(Gtk.Spinner(active=True), False, False, 0)
+        ev.add(holder)
+        ev.connect('button-press-event', lambda *_: self.close_viewer())
+        self.overlay.add_overlay(ev)
+        self.veil = ev
+
+        def loaded(path):
+            if self.veil is not ev:
+                return
+            for c in holder.get_children():
+                c.destroy()
+            try:
+                pb = GdkPixbuf.Pixbuf.new_from_file(path)
+                s = min((W - 80) / pb.get_width(), (H - 80) / pb.get_height(), 1)
+                pb = pb.scale_simple(int(pb.get_width() * s), int(pb.get_height() * s), GdkPixbuf.InterpType.BILINEAR)
+                holder.pack_start(self.rounded(pb, 14), False, False, 0)
+            except Exception:
+                holder.pack_start(label('Не удалось загрузить скриншот', 'text'), False, False, 0)
+            holder.show_all()
+        threading.Thread(target=lambda: GLib.idle_add(loaded, fetch(url)), daemon=True).start()
+        ev.show_all()
 
 
 if __name__ == '__main__':
-    import voidtheme
     theme = voidtheme.apply(CSS, Gtk.STYLE_PROVIDER_PRIORITY_USER)
     w = Store()
     w.connect('destroy', Gtk.main_quit)
