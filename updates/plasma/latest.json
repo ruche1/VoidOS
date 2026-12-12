@@ -1,6 +1,6 @@
 {
   "version": "0.5",
   "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.5.tar.gz",
-  "sha256": "22f25a6b8f6821c9ac6017b690645d636e560515487c922a46e40dbfae299661",
-  "notes": "VoidOS 0.5: glass and light theme; browser follows the theme"
+  "sha256": "532232fd0016757d6a8c99f14b2121d7732fc2c4d83b2518795b69f8ecb9071c",
+  "notes": "Стеклянные верхняя панель и док, светлая тема (кнопка-луна вверху справа), уведомления о новых версиях."
 }
