@@ -1,6 +1,6 @@
 {
-  "version": "0.5",
-  "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.5.tar.gz",
-  "sha256": "0e9893c1ea88ccd4e1c9f21204249e91a1b392cc36afea18a053003a4e79082b",
+  "version": "0.6",
+  "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.6.tar.gz",
+  "sha256": "66deb885dccf13521c41d453a2015d3b71f49c522ecccb850ea9e08cc85318ac",
   "notes": "Новое приложение «Настройки»: тема, обои (5 новых), сеть и Wi-Fi, звук, экран, клавиатура, дата и время, пароль, обновления, сведения о системе."
 }
