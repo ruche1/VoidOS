@@ -1,0 +1,33 @@
+#!/bin/sh
+# voidos-apps-integrate — make apps from outside (Flatpak: Telegram, Discord, Chrome, Spotify…)
+# look like VoidOS: window buttons on the left, our GTK theme, dark/light that follows the system.
+# Runs at login and after the Store installs something; safe to run any number of times.
+layout='close,minimize,maximize:'
+
+# window buttons on the left, like the VoidOS window frames (GTK apps, Chrome, Telegram read this;
+# Telegram and Flatpak apps get it through the settings portal, which serves these gsettings)
+for v in 3.0 4.0; do
+  kwriteconfig6 --file "gtk-$v/settings.ini" --group Settings --key gtk-decoration-layout "$layout"
+done
+voidos-gset org.gnome.desktop.wm.preferences button-layout "$layout" 2>/dev/null
+
+# current GTK theme: VoidOS (Космос) or VoidOS-Light (Рассвет)
+gtk=$(sed -n 's/^gtk-theme-name=//p' "$HOME/.config/gtk-3.0/settings.ini" 2>/dev/null | head -1)
+case "$gtk" in VoidOS|VoidOS-Light) ;; *) gtk=VoidOS ;; esac
+
+command -v flatpak >/dev/null || exit 0
+# the sandbox can't see /usr/share/themes: keep a copy of our GTK themes in ~/.themes
+for t in VoidOS VoidOS-Light; do
+  if ! cmp -s "/usr/share/themes/$t/gtk-3.0/gtk.css" "$HOME/.themes/$t/gtk-3.0/gtk.css"; then
+    rm -rf "$HOME/.themes/$t"
+    mkdir -p "$HOME/.themes/$t"
+    cp -r "/usr/share/themes/$t/gtk-3.0" "$HOME/.themes/$t/"
+  fi
+done
+# every Flatpak app: read our themes and GTK settings, use the current theme
+flatpak override --user \
+  --filesystem='~/.themes:ro' \
+  --filesystem=xdg-config/gtk-3.0:ro \
+  --filesystem=xdg-config/gtk-4.0:ro \
+  --env=GTK_THEME="$gtk" 2>/dev/null
+exit 0

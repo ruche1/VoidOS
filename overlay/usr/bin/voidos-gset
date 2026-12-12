@@ -1,0 +1,12 @@
+#!/usr/bin/python3
+# voidos-gset SCHEMA KEY VALUE — set a GSettings string (gsettings itself is not installed)
+import sys
+from gi.repository import Gio
+schema, key, value = sys.argv[1:4]
+src = Gio.SettingsSchemaSource.get_default()
+if src is None or src.lookup(schema, True) is None:
+    sys.exit(0)
+s = Gio.Settings.new(schema)
+if s.get_string(key) != value:
+    s.set_string(key, value)
+    Gio.Settings.sync()

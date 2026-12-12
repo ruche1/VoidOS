@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=VoidOS: оформление программ
+Comment=Тема VoidOS и кнопки окон слева для программ из Магазина
+Exec=voidos-apps-integrate
+NoDisplay=true
+X-KDE-autostart-phase=1
+OnlyShowIn=KDE;

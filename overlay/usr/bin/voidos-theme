@@ -22,9 +22,11 @@ plasma-apply-colorscheme "$scheme" >/dev/null 2>&1
 kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$scheme"
 kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme "__aurorae__svg__$deco"
 qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || dbus-send --session --type=signal /KWin org.kde.KWin.reloadConfig
-gsettings set org.gnome.desktop.interface color-scheme "$pref" 2>/dev/null
-gsettings set org.gnome.desktop.interface gtk-theme "$gtk" 2>/dev/null
+voidos-gset org.gnome.desktop.interface color-scheme "$pref" 2>/dev/null
+voidos-gset org.gnome.desktop.interface gtk-theme "$gtk" 2>/dev/null
 kwriteconfig6 --file gtk-3.0/settings.ini --group Settings --key gtk-theme-name "$gtk"
 kwriteconfig6 --file gtk-3.0/settings.ini --group Settings --key gtk-application-prefer-dark-theme "$dark"
-# Flatpak apps can't see /usr/share/themes; they follow the portal's color-scheme above
+# Flatpak apps (Telegram, Discord…): they follow the portal's color-scheme above, and GTK ones
+# load our theme copy in ~/.themes (see voidos-apps-integrate); they pick it up on next start
+command -v flatpak >/dev/null && flatpak override --user --env=GTK_THEME="$gtk" 2>/dev/null
 echo "$mode"
