@@ -1,5 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Файлы
-Exec=dolphin %u
-Icon=system-file-manager
