@@ -17,6 +17,8 @@ if [ ! -e /etc/casper.conf ] && ! grep -q 'boot=casper' /proc/cmdline; then
 fi
 update-alternatives --set default.plymouth /usr/share/plymouth/themes/voidos/voidos.plymouth >/dev/null 2>&1
 systemctl enable voidos-vm-tweaks.service 2>/dev/null
+# 0.7: shortcut defaults moved to /usr/local/share/kglobalaccel
+rm -f /etc/xdg/kglobalshortcutsrc
 # KDE caches for the VoidOS look
 command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 --global >/dev/null 2>&1
 exit 0
