@@ -291,10 +291,8 @@ class Browser(Gtk.Window):
 
 
 if __name__ == '__main__':
-    Gtk.Settings.get_default().set_property('gtk-application-prefer-dark-theme', True)
-    prov = Gtk.CssProvider()
-    prov.load_from_data(CSS)
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
+    import voidtheme
+    theme = voidtheme.apply(CSS, Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
     urls = [to_url(a) for a in sys.argv[1:]]
     b = Browser(urls)
     b.connect('destroy', Gtk.main_quit)
