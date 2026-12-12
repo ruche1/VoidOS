@@ -1,6 +1,6 @@
 {
-  "version": "0.6",
-  "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.6.tar.gz",
-  "sha256": "09aa35cd7185925208977098014d95840a4d08ac0dfccb9ff743ddf724d6cce4",
+  "version": "0.7",
+  "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.7.tar.gz",
+  "sha256": "bbf95b8ad69140d4e47002470da6f2322b53510444afd331e4986fb11fb36908",
   "notes": "Launchpad — все программы на одном экране (кнопка в доке или Super+A). Поиск Super+Пробел: программы, разделы настроек, калькулятор. Super+Enter — терминал."
 }
