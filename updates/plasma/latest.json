@@ -1,6 +1,6 @@
 {
   "version": "0.8",
   "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.8.tar.gz",
-  "sha256": "633a72f749465628c8d8f0a26cf0d63e9363305da2b258a1b9b3ae0a18ce58d5",
-  "notes": "Новый вид в стиле macOS: прозрачная верхняя панель с меню VoidOS, стеклянный док, часы справа внизу, свои названия и иконки всех программ."
+  "sha256": "014ba8cf1cc8bce73e07b11b284470e6549e5e01ecb95a9b30261b85d17b3ea6",
+  "notes": "Новый Магазин: весь каталог Flathub с описаниями на русском, скриншотами и настоящими иконками, обновления приложений в один клик. Программы из Магазина (Telegram, Discord, Chrome) получают тему VoidOS и кнопки окон слева."
 }
