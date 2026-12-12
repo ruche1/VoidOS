@@ -4,7 +4,7 @@ for (var i = 0; i < allDesktops.length; i++) {
     var d = allDesktops[i];
     d.wallpaperPlugin = "org.kde.image";
     d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
-    d.writeConfig("Image", "file:///usr/share/voidos/wallpaper.png");
+    d.writeConfig("Image", "file:///usr/share/voidos/wallpapers/cosmos.svg");
     d.currentConfigGroup = ["General"];
     d.writeConfig("showToolbox", false);
     d.writeConfig("iconSize", 3);
@@ -46,7 +46,7 @@ tasks.writeConfig("launchers", [
     "applications:org.kde.kcalc.desktop",
     "applications:org.kde.plasma-systemmonitor.desktop",
     "applications:org.kde.kwrite.desktop",
-    "applications:systemsettings.desktop"
+    "applications:voidos-settings.desktop"
 ]);
 tasks.writeConfig("showOnlyCurrentDesktop", false);
 tasks.writeConfig("showOnlyCurrentScreen", false);

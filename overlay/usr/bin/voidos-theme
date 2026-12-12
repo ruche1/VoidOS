@@ -1,17 +1,25 @@
 #!/bin/sh
 # voidos-theme dark|light|toggle — switch the whole desktop between «Космос» and «Рассвет»:
 # colours, window frames, GTK apps (our store, browser…) and Flatpak apps.
-cur=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme 2>/dev/null)
+# current theme: judge by the window background colour (the ColorScheme key is not always written)
+bgc=$(kreadconfig6 --file kdeglobals --group Colors:Window --key BackgroundNormal 2>/dev/null)
+cur=dark
+if [ -n "$bgc" ] && [ "$(echo "$bgc" | awk -F, '{print ($1+$2+$3 > 384) ? "light" : "dark"}')" = light ]; then cur=light; fi
 mode=${1:-toggle}
 if [ "$mode" = toggle ]; then
-  [ "$cur" = VoidOSLight ] && mode=dark || mode=light
+  [ "$cur" = light ] && mode=dark || mode=light
 fi
 if [ "$mode" = light ]; then
   scheme=VoidOSLight; deco=VoidOSLight; gtk=VoidOS-Light; pref=prefer-light; dark=false
 else
   scheme=VoidOSDark; deco=VoidOS; gtk=VoidOS; pref=prefer-dark; dark=true
 fi
+# plasma-apply-colorscheme skips a scheme it believes is already active, and with the key
+# missing it believes VoidOSDark (the system default) is; so name the other one first
+if [ "$scheme" = VoidOSDark ]; then other=VoidOSLight; else other=VoidOSDark; fi
+kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$other"
 plasma-apply-colorscheme "$scheme" >/dev/null 2>&1
+kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$scheme"
 kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme "__aurorae__svg__$deco"
 qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || dbus-send --session --type=signal /KWin org.kde.KWin.reloadConfig
 gsettings set org.gnome.desktop.interface color-scheme "$pref" 2>/dev/null

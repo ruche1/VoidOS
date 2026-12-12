@@ -45,7 +45,25 @@ def _scheme():
     return 'VoidOSDark'
 
 
+def _window_bg():
+    try:
+        group = ''
+        for line in open(os.path.expanduser('~/.config/kdeglobals')):
+            line = line.strip()
+            if line.startswith('['):
+                group = line
+            elif group == '[Colors:Window]' and line.startswith('BackgroundNormal='):
+                return [int(x) for x in line.split('=', 1)[1].split(',')[:3]]
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def is_light():
+    # the window background colour is the most reliable sign; the ColorScheme key is not always written
+    c = _window_bg()
+    if c:
+        return sum(c) > 384
     return 'light' in _scheme().lower()
 
 
@@ -58,6 +76,7 @@ class Theme:
         self.prov = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.prov, priority)
         self.light = None
+        self.listeners = []     # called with is_light after every switch
         self.reload()
         self.mon = Gio.File.new_for_path(os.path.expanduser('~/.config/kdeglobals')).monitor_file(Gio.FileMonitorFlags.NONE, None)
         self.mon.connect('changed', lambda *a: self.reload())
@@ -73,6 +92,8 @@ class Theme:
         s.set_property('gtk-application-prefer-dark-theme', not light)
         data = to_light(self.css) if light else (self.css.decode() if isinstance(self.css, bytes) else self.css)
         self.prov.load_from_data(data.encode())
+        for fn in getattr(self, 'listeners', []):
+            fn(light)
 
 
 def apply(css, priority=800):

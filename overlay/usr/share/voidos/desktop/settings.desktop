@@ -1,5 +1,5 @@
 [Desktop Entry]
 Type=Application
 Name=Настройки
-Exec=systemsettings
-Icon=preferences-system
+Exec=voidos-settings
+Icon=/usr/share/voidos/icons/gear-o.svg

@@ -36,6 +36,12 @@ EOD
   done
   touch "$HOME/.config/voidos-firstrun"
 fi
+# 0.6: the desktop "Настройки" shortcut opens VoidOS Settings
+if [ ! -f "$HOME/.config/voidos-migrated-0.6" ] && [ -f "$HOME/.config/user-dirs.dirs" ]; then
+  . "$HOME/.config/user-dirs.dirs"
+  [ -f "$XDG_DESKTOP_DIR/settings.desktop" ] && cp /usr/share/voidos/desktop/settings.desktop "$XDG_DESKTOP_DIR/settings.desktop" && chmod 755 "$XDG_DESKTOP_DIR/settings.desktop"
+  touch "$HOME/.config/voidos-migrated-0.6"
+fi
 if command -v dbus-run-session >/dev/null && [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
   exec dbus-run-session startplasma-wayland
 fi
