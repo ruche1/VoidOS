@@ -86,4 +86,15 @@ for s in ('active', 'inactive'):
     dot(f'close_hover-{s}.svg', '#FFB07A', 7.5); dot(f'iconify_hover-{s}.svg', '#A99BFF', 7.5)
     dot(f'max_hover-{s}.svg', '#8A87B0', 7.5); dot(f'max_toggled_hover-{s}.svg', '#8A87B0', 7.5)
     shutil.copy(os.path.join(ROOT, 'usr/share/voidos/logo.svg'), f'{OB}/menu-{s}.svg')
+# Launchpad icon: a glass tile with a 3x3 grid of coloured dots
+dots = ''.join(f'<rect x="{14 + c * 13}" y="{14 + r * 13}" width="10" height="10" rx="3" fill="{col}"/>'
+               for r in range(3) for c in range(3)
+               for col in [('#FF9A5C', '#8E7CFF', '#5CE1C5', '#FFC15C', '#ECEAF6', '#FF6F7D', '#6FD3FF', '#A99BFF', '#FFB07A')[r * 3 + c]])
+with open(f'{ICONS}/launchpad.svg', 'w') as f:
+    f.write('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">'
+            '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2B2463"/>'
+            '<stop offset="1" stop-color="#14162E"/></linearGradient></defs>'
+            '<rect x="4" y="4" width="56" height="56" rx="14" fill="url(#g)"/>'
+            '<rect x="4.5" y="4.5" width="55" height="55" rx="13.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.18"/>'
+            + dots + '</svg>')
 print('icons generated in', ROOT)
