@@ -211,6 +211,11 @@ class Appearance(Page):
         self.anim = Gtk.Switch()
         self.anim.connect('notify::active', self.set_anim)
         g.row('Анимации окон', self.anim, 'Плавное открытие, сворачивание в док и переходы. Выключите, если компьютер медленный.')
+        self.perf = Gtk.ComboBoxText()
+        for k, t in (('auto', 'Автоматически'), ('beauty', 'Красота'), ('speed', 'Скорость')):
+            self.perf.append(k, t)
+        self.perf.connect('changed', self.set_perf)
+        self.perf_row = g.row('Эффекты', self.perf, '')
         self.box.pack_start(g, False, False, 0)
         self.refresh()
 
@@ -250,6 +255,7 @@ class Appearance(Page):
         for p, f in self.wall_frames.items():
             ctx = f.get_style_context()
             (ctx.add_class if p == cur else ctx.remove_class)('sel')
+        self.show_perf()
         ok, out = sh(['kreadconfig6', '--file', 'kdeglobals', '--group', 'KDE', '--key', 'AnimationDurationFactor'])
         self.anim.handler_block_by_func(self.set_anim)
         self.anim.set_active(not (ok and out.strip() in ('0', '0.0')))
@@ -284,8 +290,29 @@ class Appearance(Page):
         if d.run() == Gtk.ResponseType.ACCEPT:
             self.set_wall(d.get_filename())
 
+    def show_perf(self):
+        def rd(key, default):
+            ok, out = sh(['kreadconfig6', '--file', 'voidosrc', '--group', 'Performance', '--key', key])
+            return out.strip() if ok and out.strip() else default
+        mode, eff = rd('Mode', 'auto'), rd('Effective', '')
+        self.perf.handler_block_by_func(self.set_perf)
+        self.perf.set_active_id(mode if mode in ('auto', 'beauty', 'speed') else 'auto')
+        self.perf.handler_unblock_by_func(self.set_perf)
+        text = {'beauty': 'Сейчас: красота — стеклянное размытие, эффект джинна, плавные переходы.',
+                'speed': 'Сейчас: скорость — без размытия, короткие анимации. Так система плавнее без 3D-ускорения (например, в VirtualBox).'}
+        sub = text.get(eff, 'Красота — стекло и плавные эффекты. Скорость — меньше нагрузка на процессор.')
+        if mode == 'auto' and eff == 'speed':
+            sub += ' Выбрано автоматически: видеокарта не ускоряет графику.'
+        if self.perf_row.subl is not None:
+            self.perf_row.subl.set_text(sub)
+
+    def set_perf(self, combo):
+        mode = combo.get_active_id() or 'auto'
+        bg(lambda: sh(['voidos-perf', mode], timeout=60), lambda r: self.show_perf())
+
     def set_anim(self, sw, _p):
-        factor = '0.8' if sw.get_active() else '0'
+        ok, eff = sh(['kreadconfig6', '--file', 'voidosrc', '--group', 'Performance', '--key', 'Effective'])
+        factor = ('0.5' if eff.strip() == 'speed' else '0.8') if sw.get_active() else '0'
         sh(['kwriteconfig6', '--file', 'kdeglobals', '--group', 'KDE', '--key', 'AnimationDurationFactor', factor])
         sh(['qdbus6', 'org.kde.KWin', '/KWin', 'reconfigure'])
 

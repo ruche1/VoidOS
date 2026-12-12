@@ -93,24 +93,28 @@ def build():
     # panels: default look, plus edge-specific looks that Plasma picks by panel position:
     #   north- = the top menu bar: a light frosted strip, no frame, no shadow (macOS style)
     #   south- = the dock and the clock: Liquid Glass, big radius, light rim
-    def panels(opaque):
+    #   glass: blur behind is available (translucent/), solid: no blur, e.g. without 3D (plain
+    #   widgets/: more opaque, so text stays readable), opaque: no compositing at all
+    def panels(kind):
         s = Svg()
-        f = 1.0 if opaque else None
-        frame(s, R=18, fill_op=f or 0.62, border_op=0.14, margin=4, shadow=14, inset=8)
-        frame(s, R=2, fill_op=f or 0.30, border_op=0.0, margin=3, prefix='north-', highlight=False, inset=0)
-        frame(s, R=24, fill_op=f or 0.42, border_op=0.26, margin=5, prefix='south-', shadow=18, inset=8, rim='white')
+
+        def f(op):
+            return 1.0 if kind == 'opaque' else (min(0.94, op + 0.32) if kind == 'solid' else op)
+        frame(s, R=18, fill_op=f(0.62), border_op=0.14, margin=4, shadow=14, inset=8)
+        frame(s, R=2, fill_op=f(0.30), border_op=0.0, margin=3, prefix='north-', highlight=False, inset=0)
+        frame(s, R=24, fill_op=f(0.42), border_op=0.26, margin=5, prefix='south-', shadow=18, inset=8, rim='white')
         return s
-    for d in ('widgets', 'translucent/widgets'):
-        panels(False).write(f'{T}/{d}/panel-background.svg')
-    panels(True).write(f'{T}/opaque/widgets/panel-background.svg')
+    panels('solid').write(f'{T}/widgets/panel-background.svg')
+    panels('glass').write(f'{T}/translucent/widgets/panel-background.svg')
+    panels('opaque').write(f'{T}/opaque/widgets/panel-background.svg')
 
     # popups: start menu, calendar, system tray
-    for d, op in (('dialogs', 0.80), ('translucent/dialogs', 0.80), ('opaque/dialogs', 1.0)):
+    for d, op in (('dialogs', 0.94), ('translucent/dialogs', 0.80), ('opaque/dialogs', 1.0)):
         s = Svg()
         frame(s, R=16, fill_op=op, border_op=0.14, margin=12, shadow=18)
         s.write(f'{T}/{d}/background.svg')
     # tooltips
-    for d, op in (('widgets', 0.88), ('translucent/widgets', 0.88)):
+    for d, op in (('widgets', 0.96), ('translucent/widgets', 0.88)):
         s = Svg()
         frame(s, R=10, fill_op=op, border_op=0.14, margin=8, shadow=10)
         s.write(f'{T}/{d}/tooltip.svg')
