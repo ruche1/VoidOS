@@ -1,6 +1,6 @@
 {
   "version": "0.4",
   "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.4.tar.gz",
-  "sha256": "d137396527fea6d6ab401feee7894a454311c55a1492a0529eb23c460838f00d",
-  "notes": "0.5: light/dark switch in the top bar, update notifications, store and updater follow the theme"
+  "sha256": "18609b7f7a03911c473596afb7afc1302c2c8c244a89eb0156a3853557f78dc3",
+  "notes": "0.5: store follows the light/dark theme"
 }
