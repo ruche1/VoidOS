@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 # VoidOS Store: a simple app store on top of Flatpak + Flathub
 import subprocess, threading, os, re
+import voidtheme
 import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
@@ -108,7 +109,7 @@ class Store(Gtk.Window):
             b = Gtk.Button()
             b.get_style_context().add_class('nav')
             h = Gtk.Box(spacing=10)
-            h.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(f'{ICONS}/{ic}-w.svg', 17, 17)), False, False, 0)
+            h.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(f'{ICONS}/{ic}-{"d" if voidtheme.is_light() else "w"}.svg', 17, 17)), False, False, 0)
             h.pack_start(Gtk.Label(label=name, xalign=0), True, True, 0)
             b.add(h)
             b.connect('clicked', lambda _b, n=name: self.set_cat(n))
@@ -270,10 +271,8 @@ class Store(Gtk.Window):
 
 
 if __name__ == '__main__':
-    Gtk.Settings.get_default().set_property('gtk-application-prefer-dark-theme', True)
-    prov = Gtk.CssProvider()
-    prov.load_from_data(CSS)
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+    import voidtheme
+    theme = voidtheme.apply(CSS, Gtk.STYLE_PROVIDER_PRIORITY_USER)
     w = Store()
     w.connect('destroy', Gtk.main_quit)
     w.show_all()
