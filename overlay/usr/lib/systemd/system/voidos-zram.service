@@ -1,0 +1,13 @@
+[Unit]
+Description=VoidOS: compressed swap in RAM
+After=systemd-modules-load.service
+ConditionPathExists=!/dev/zram0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/voidos/zram start
+ExecStop=/usr/libexec/voidos/zram stop
+
+[Install]
+WantedBy=multi-user.target

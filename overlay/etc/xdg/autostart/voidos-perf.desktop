@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=VoidOS: производительность
+Comment=Подбирает эффекты под компьютер
+Exec=voidos-perf
+NoDisplay=true
+X-KDE-autostart-phase=1
+OnlyShowIn=KDE;

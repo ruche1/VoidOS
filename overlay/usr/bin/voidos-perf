@@ -1,0 +1,48 @@
+#!/bin/sh
+# voidos-perf [auto|beauty|speed] — match the effects to the computer.
+#   beauty: glass blur, genie minimize, slides (real GPU)
+#   speed:  no blur, short animations (no 3D acceleration: VirtualBox without 3D, old GPUs)
+#   auto:   speed when KWin draws with the software renderer, beauty otherwise
+# Runs at login; Settings → Внешний вид calls it with the user's choice.
+if [ -n "$1" ]; then
+  kwriteconfig6 --file voidosrc --group Performance --key Mode "$1"
+fi
+mode=$(kreadconfig6 --file voidosrc --group Performance --key Mode --default auto)
+renderer=$(qdbus6 org.kde.KWin /KWin supportInformation 2>/dev/null | sed -n 's/^OpenGL renderer string: //p; s/^Compositing Type: \(QPainter\|None\)$/software/p' | head -1)
+case "$mode" in
+  beauty|speed) eff=$mode ;;
+  *) case "$renderer" in
+       *llvmpipe*|*softpipe*|*swrast*|software|"") eff=speed ;;
+       *) eff=beauty ;;
+     esac ;;
+esac
+kwriteconfig6 --file voidosrc --group Performance --key Effective "$eff"
+kwriteconfig6 --file voidosrc --group Performance --key Renderer "${renderer:-?}"
+
+set_kwin() { kwriteconfig6 --file kwinrc --group "$1" --key "$2" "$3"; }
+if [ "$eff" = speed ]; then
+  set_kwin Plugins blurEnabled false
+  set_kwin Plugins contrastEnabled false
+  set_kwin Plugins magiclampEnabled false
+  set_kwin Plugins slideEnabled false
+  set_kwin Effect-scale Duration 140
+  factor=0.5
+else
+  set_kwin Plugins blurEnabled true
+  set_kwin Plugins contrastEnabled true
+  set_kwin Plugins magiclampEnabled true
+  set_kwin Plugins slideEnabled true
+  set_kwin Effect-scale Duration 220
+  factor=0.8
+fi
+# keep animations off if the user switched them off in Settings
+cur=$(kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor)
+case "$cur" in 0|0.0) ;; *) kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor "$factor" ;; esac
+qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1
+
+# once: stop the file indexer (it is off by default since 0.8.2; it ate CPU and disk)
+if [ ! -f "$HOME/.config/voidos-migrated-0.8.2" ]; then
+  balooctl6 disable >/dev/null 2>&1
+  touch "$HOME/.config/voidos-migrated-0.8.2"
+fi
+echo "$eff"

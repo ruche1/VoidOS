@@ -24,10 +24,23 @@ for t in VoidOS VoidOS-Light; do
     cp -r "/usr/share/themes/$t/gtk-3.0" "$HOME/.themes/$t/"
   fi
 done
-# every Flatpak app: read our themes and GTK settings, use the current theme
+# every Flatpak app: read our themes and GTK settings, use the current theme;
+# Qt apps (Telegram): no repaint loop without 3D (see /etc/environment.d/90-voidos.conf);
+# Electron apps (Discord, VS Code…): draw straight to Wayland instead of through XWayland
 flatpak override --user \
   --filesystem='~/.themes:ro' \
   --filesystem=xdg-config/gtk-3.0:ro \
   --filesystem=xdg-config/gtk-4.0:ro \
-  --env=GTK_THEME="$gtk" 2>/dev/null
+  --socket=wayland \
+  --env=GTK_THEME="$gtk" \
+  --env=QT_WAYLAND_FRAME_CALLBACK_TIMEOUT=0 \
+  --env=ELECTRON_OZONE_PLATFORM_HINT=auto 2>/dev/null
+
+# Chrome / Chromium: native Wayland too (they read these flag files)
+for f in com.google.Chrome/config/chrome-flags.conf org.chromium.Chromium/config/chromium-flags.conf; do
+  d="$HOME/.var/app/${f%%/*}"
+  [ -d "$d" ] || flatpak info "${f%%/*}" >/dev/null 2>&1 || continue
+  mkdir -p "$(dirname "$HOME/.var/app/$f")"
+  grep -qs 'ozone-platform' "$HOME/.var/app/$f" || echo '--ozone-platform-hint=auto' >> "$HOME/.var/app/$f"
+done
 exit 0

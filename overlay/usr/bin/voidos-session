@@ -5,6 +5,8 @@ export XDG_CURRENT_DESKTOP=KDE
 export XDG_SESSION_DESKTOP=KDE
 export KDE_FULL_SESSION=true
 export MOZ_ENABLE_WAYLAND=1
+# see /etc/environment.d/90-voidos.conf: stops an endless repaint loop without 3D acceleration
+export QT_WAYLAND_FRAME_CALLBACK_TIMEOUT=0
 export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share"
 # first login: Russian home folders and desktop shortcuts
 # (kept out of /etc/skel: adduser hangs on non-ASCII names there)
