@@ -718,7 +718,7 @@ class About(Page):
         self.g = Group()
         self.box.pack_start(self.g, False, False, 0)
         line = Gtk.Box()
-        line.pack_start(btn('Все настройки KDE…', 'ghost', lambda: subprocess.Popen(['systemsettings'])), False, False, 0)
+        line.pack_start(btn('Дополнительные настройки…', 'ghost', lambda: subprocess.Popen(['systemsettings'])), False, False, 0)
         self.box.pack_start(line, False, False, 6)
         bg(self.collect, self.show)
 
@@ -743,12 +743,7 @@ class About(Page):
         if virt and virt != 'none':
             info.append(('Работает в', {'oracle': 'VirtualBox', 'kvm': 'KVM / QEMU', 'qemu': 'QEMU', 'vmware': 'VMware'}.get(virt, virt)))
         info.append(('Ядро Linux', os.uname().release))
-        _, pl = sh(['plasmashell', '--version'])
-        base = 'Ubuntu 26.04 LTS'
-        mv = re.search(r'(\d+\.\d+(?:\.\d+)?)', pl or '')
-        if mv:
-            base += ' · KDE Plasma ' + mv.group(1)
-        info.append(('Основа', base))
+        info.append(('Основа', 'Linux · Ubuntu 26.04 LTS'))
         info.append(('Имя компьютера', os.uname().nodename))
         return info
 
