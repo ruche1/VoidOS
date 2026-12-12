@@ -1,0 +1,881 @@
+#!/usr/bin/python3
+# VoidOS Settings: the main settings app (appearance, network, sound, display, keyboard,
+# date and time, account, updates, about). Advanced options open KDE System Settings.
+import json, os, re, subprocess, threading
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Pango
+import voidtheme
+
+SHARE = '/usr/share/voidos'
+ICONS = f'{SHARE}/icons'
+WALLS = f'{SHARE}/wallpapers'
+WALL_NAMES = {'cosmos': 'Космос', 'dawn': 'Рассвет', 'sunset': 'Закат', 'deep': 'Глубина', 'aurora': 'Сияние'}
+
+CSS = b"""
+* { font-family: Inter, sans-serif; }
+window.settings { background: #14162E; color: #ECEAF6; }
+.side { background: #181A36; border-right: 1px solid rgba(255,255,255,0.07); padding: 14px 10px; }
+.side entry { background: rgba(0,0,0,0.28); color: #ECEAF6; border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; min-height: 34px; box-shadow: none; caret-color: #FF9A5C; }
+button.nav { background: none; border: none; box-shadow: none; border-radius: 10px; padding: 7px 10px; }
+button.nav label { color: #CFCBE6; font-size: 14px; }
+button.nav:hover { background: rgba(255,255,255,0.06); }
+button.nav.active { background: rgba(255,154,92,0.16); }
+button.nav.active label { color: #FFD2B0; font-weight: 700; }
+.page { padding: 28px 34px; }
+.h1 { font-size: 26px; font-weight: 800; color: #ECEAF6; }
+.h2 { font-size: 13px; font-weight: 700; color: #A9A4C8; letter-spacing: 0.5px; }
+.text { font-size: 14px; color: #ECEAF6; }
+.sub { font-size: 12px; color: #A9A4C8; }
+.group { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); border-radius: 14px; }
+.row { padding: 12px 16px; min-height: 30px; }
+.sep { background: rgba(255,255,255,0.07); min-height: 1px; }
+button.primary { background: #FF9A5C; border: none; box-shadow: none; border-radius: 10px; min-height: 34px; padding: 0 16px; }
+button.primary label { color: #2A1406; font-weight: 700; }
+button.primary:hover { background: #FFB07A; }
+button.ghost { background: rgba(255,255,255,0.08); border: none; box-shadow: none; border-radius: 10px; min-height: 34px; padding: 0 14px; }
+button.ghost label { color: #ECEAF6; }
+button.ghost:hover { background: rgba(255,255,255,0.14); }
+button.flat { background: none; border: none; box-shadow: none; padding: 0; border-radius: 14px; }
+.choice { border: 2px solid transparent; border-radius: 14px; padding: 4px; }
+.choice.sel { border-color: #FF9A5C; }
+.badge { background: rgba(255,154,92,0.18); color: #FFD2B0; border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
+scale trough { background: rgba(255,255,255,0.12); border-radius: 4px; min-height: 6px; }
+scale highlight { background: #FF9A5C; border-radius: 4px; }
+scale slider { background: #ECEAF6; border-radius: 10px; min-width: 18px; min-height: 18px; border: none; box-shadow: 0 1px 3px rgba(0,0,0,0.4); }
+switch { background: rgba(255,255,255,0.14); border: none; border-radius: 14px; }
+switch:checked { background: #FF9A5C; }
+switch slider { background: #ECEAF6; border-radius: 12px; border: none; box-shadow: none; }
+combobox button { background: rgba(255,255,255,0.08); border: none; box-shadow: none; border-radius: 10px; min-height: 32px; }
+combobox button label { color: #ECEAF6; }
+dialog entry, .page entry { background: rgba(0,0,0,0.28); color: #ECEAF6; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; min-height: 34px; box-shadow: none; caret-color: #FF9A5C; }
+scrolledwindow, viewport { background: transparent; border: none; }
+"""
+
+
+def sh(cmd, inp=None, timeout=20):
+    """Run a command, return (ok, output)."""
+    try:
+        r = subprocess.run(cmd, input=inp, capture_output=True, text=True, timeout=timeout)
+        return r.returncode == 0, (r.stdout + r.stderr).strip()
+    except Exception as e:
+        return False, str(e)
+
+
+def bg(fn, done=None):
+    """Run fn in a thread; call done(result) on the GTK thread."""
+    def work():
+        res = fn()
+        if done:
+            GLib.idle_add(done, res)
+    threading.Thread(target=work, daemon=True).start()
+
+
+def lbl(text, cls='text', **kw):
+    kw.setdefault('xalign', 0)
+    l = Gtk.Label(label=text, **kw)
+    l.get_style_context().add_class(cls)
+    return l
+
+
+def img(name, size=18):
+    variant = 'd' if voidtheme.is_light() else 'w'
+    try:
+        return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(f'{ICONS}/{name}-{variant}.svg', size, size))
+    except Exception:
+        return Gtk.Image()
+
+
+def btn(text, cls='ghost', cb=None):
+    b = Gtk.Button(label=text)
+    b.get_style_context().add_class(cls)
+    if cb:
+        b.connect('clicked', lambda *_: cb())
+    return b
+
+
+class Group(Gtk.Box):
+    """Rounded card with rows separated by thin lines."""
+
+    def __init__(self):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        self.get_style_context().add_class('group')
+        self.n = 0
+
+    def row(self, title, widget=None, sub=None):
+        if self.n:
+            s = Gtk.Box()
+            s.get_style_context().add_class('sep')
+            self.pack_start(s, False, False, 0)
+        self.n += 1
+        r = Gtk.Box(spacing=12)
+        r.get_style_context().add_class('row')
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
+        t = lbl(title, 'text', ellipsize=Pango.EllipsizeMode.END)
+        v.pack_start(t, False, False, 0)
+        sl = None
+        if sub is not None:
+            sl = lbl(sub, 'sub', wrap=True)
+            v.pack_start(sl, False, False, 0)
+        r.pack_start(v, True, True, 0)
+        if widget is not None:
+            widget.set_valign(Gtk.Align.CENTER)
+            r.pack_end(widget, False, False, 0)
+        self.pack_start(r, False, False, 0)
+        r.title, r.subl = t, sl
+        return r
+
+
+class Page(Gtk.ScrolledWindow):
+    title = ''
+    icon = 'gear'
+    keywords = ''
+
+    def __init__(self, app):
+        super().__init__()
+        self.app = app
+        self.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.box.get_style_context().add_class('page')
+        self.add(self.box)
+        self.box.pack_start(lbl(self.title, 'h1'), False, False, 6)
+        self.build()
+
+    def section(self, text):
+        self.box.pack_start(lbl(text.upper(), 'h2', margin_top=10), False, False, 0)
+
+    def build(self):
+        pass
+
+    def refresh(self):
+        pass
+
+
+# ---------------------------------------------------------------- appearance
+class Appearance(Page):
+    title, icon, keywords = 'Внешний вид', 'palette', 'тема тёмная светлая обои фон анимации'
+
+    def build(self):
+        self.section('Тема')
+        row = Gtk.Box(spacing=16)
+        self.themes = {}
+        for mode, name, colors in (('dark', 'Космос — тёмная', ('#0A0E1F', '#1C1E40', '#FF9A5C')),
+                                   ('light', 'Рассвет — светлая', ('#F4F5FA', '#FFFFFF', '#F2803A'))):
+            b = Gtk.Button()
+            b.get_style_context().add_class('flat')
+            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            frame = Gtk.Box()
+            frame.get_style_context().add_class('choice')
+            frame.add(self.preview(colors))
+            v.pack_start(frame, False, False, 0)
+            v.pack_start(lbl(name, 'text', halign=Gtk.Align.CENTER, xalign=0.5), False, False, 0)
+            b.add(v)
+            b.connect('clicked', lambda _b, m=mode: self.set_theme(m))
+            row.pack_start(b, False, False, 0)
+            self.themes[mode] = frame
+        self.box.pack_start(row, False, False, 0)
+
+        self.section('Обои')
+        self.walls = Gtk.FlowBox(max_children_per_line=4, min_children_per_line=2, selection_mode=Gtk.SelectionMode.NONE,
+                                 row_spacing=12, column_spacing=12, homogeneous=True)
+        self.wall_frames = {}
+        files = [f for f in os.listdir(WALLS) if f.endswith(('.svg', '.png', '.jpg'))] if os.path.isdir(WALLS) else []
+        order = list(WALL_NAMES)
+        files.sort(key=lambda f: (order.index(f[:-4]) if f[:-4] in order else 99, f))
+        for f in files:
+            path = os.path.join(WALLS, f)
+            b = Gtk.Button()
+            b.get_style_context().add_class('flat')
+            frame = Gtk.Box()
+            frame.get_style_context().add_class('choice')
+            try:
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 176, 110, False)
+                frame.add(Gtk.Image.new_from_pixbuf(pb))
+            except Exception:
+                frame.add(lbl(f))
+            stem = os.path.splitext(f)[0]
+            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            v.pack_start(frame, False, False, 0)
+            v.pack_start(lbl(WALL_NAMES.get(stem, stem), 'sub', halign=Gtk.Align.CENTER, xalign=0.5), False, False, 0)
+            b.add(v)
+            b.connect('clicked', lambda _b, p=path: self.set_wall(p))
+            self.walls.add(b)
+            self.wall_frames[path] = frame
+        self.box.pack_start(self.walls, False, False, 0)
+        own = Gtk.Box(spacing=10)
+        own.pack_start(btn('Выбрать своё изображение…', 'ghost', self.pick_wall), False, False, 0)
+        self.box.pack_start(own, False, False, 0)
+
+        self.section('Движение')
+        g = Group()
+        self.anim = Gtk.Switch()
+        self.anim.connect('notify::active', self.set_anim)
+        g.row('Анимации окон', self.anim, 'Плавное открытие, сворачивание в док и переходы. Выключите, если компьютер медленный.')
+        self.box.pack_start(g, False, False, 0)
+        self.refresh()
+
+    def preview(self, colors):
+        bgc, win, acc = colors
+        da = Gtk.DrawingArea()
+        da.set_size_request(200, 124)
+
+        def draw(w, cr):
+            def rgb(h):
+                return int(h[1:3], 16) / 255, int(h[3:5], 16) / 255, int(h[5:7], 16) / 255
+
+            def rr(x, y, w_, h_, r):
+                import math
+                cr.new_sub_path()
+                cr.arc(x + w_ - r, y + r, r, -math.pi / 2, 0)
+                cr.arc(x + w_ - r, y + h_ - r, r, 0, math.pi / 2)
+                cr.arc(x + r, y + h_ - r, r, math.pi / 2, math.pi)
+                cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+                cr.close_path()
+            cr.set_source_rgb(*rgb(bgc)); rr(0, 0, 200, 124, 10); cr.fill()
+            cr.set_source_rgb(*rgb(win)); rr(28, 22, 144, 74, 8); cr.fill()
+            for i, c in enumerate((acc, '#8E7CFF', '#6A6790')):
+                cr.set_source_rgb(*rgb(c)); cr.arc(40 + i * 11, 32, 3.5, 0, 6.3); cr.fill()
+            cr.set_source_rgba(*rgb(acc), 0.9); rr(40, 50, 60, 8, 4); cr.fill()
+            cr.set_source_rgba(0.5, 0.5, 0.6, 0.45); rr(40, 64, 110, 6, 3); cr.fill(); rr(40, 76, 84, 6, 3); cr.fill()
+            cr.set_source_rgba(*rgb(win), 0.85); rr(64, 104, 72, 14, 6); cr.fill()
+        da.connect('draw', draw)
+        return da
+
+    def refresh(self):
+        light = voidtheme.is_light()
+        for m, f in self.themes.items():
+            ctx = f.get_style_context()
+            (ctx.add_class if (m == 'light') == light else ctx.remove_class)('sel')
+        cur = self.current_wall()
+        for p, f in self.wall_frames.items():
+            ctx = f.get_style_context()
+            (ctx.add_class if p == cur else ctx.remove_class)('sel')
+        ok, out = sh(['kreadconfig6', '--file', 'kdeglobals', '--group', 'KDE', '--key', 'AnimationDurationFactor'])
+        self.anim.handler_block_by_func(self.set_anim)
+        self.anim.set_active(not (ok and out.strip() in ('0', '0.0')))
+        self.anim.handler_unblock_by_func(self.set_anim)
+
+    def current_wall(self):
+        try:
+            txt = open(os.path.expanduser('~/.config/plasma-org.kde.plasma.desktop-appletsrc')).read()
+            m = re.findall(r'^Image=file://(.+)$', txt, re.M)
+            return m[-1] if m else ''
+        except OSError:
+            return ''
+
+    def set_theme(self, mode):
+        bg(lambda: sh(['voidos-theme', mode], timeout=60))
+
+    def set_wall(self, path):
+        for p, f in self.wall_frames.items():
+            ctx = f.get_style_context()
+            (ctx.add_class if p == path else ctx.remove_class)('sel')
+        bg(lambda: sh(['plasma-apply-wallpaperimage', path], timeout=60))
+        sh(['kwriteconfig6', '--file', 'kscreenlockerrc', '--group', 'Greeter', '--group', 'Wallpaper', '--group',
+            'org.kde.image', '--group', 'General', '--key', 'Image', 'file://' + path])
+
+    def pick_wall(self):
+        d = Gtk.FileChooserNative.new('Выберите обои', self.app, Gtk.FileChooserAction.OPEN, 'Выбрать', 'Отмена')
+        f = Gtk.FileFilter()
+        f.set_name('Изображения')
+        for p in ('*.png', '*.jpg', '*.jpeg', '*.webp', '*.svg'):
+            f.add_pattern(p)
+        d.add_filter(f)
+        if d.run() == Gtk.ResponseType.ACCEPT:
+            self.set_wall(d.get_filename())
+
+    def set_anim(self, sw, _p):
+        factor = '0.8' if sw.get_active() else '0'
+        sh(['kwriteconfig6', '--file', 'kdeglobals', '--group', 'KDE', '--key', 'AnimationDurationFactor', factor])
+        sh(['qdbus6', 'org.kde.KWin', '/KWin', 'reconfigure'])
+
+
+# ---------------------------------------------------------------- network
+class Network(Page):
+    title, icon, keywords = 'Сеть', 'wifi', 'wi-fi wifi интернет сеть пароль подключение'
+
+    def build(self):
+        self.section('Подключение')
+        self.status = Group()
+        self.box.pack_start(self.status, False, False, 0)
+        self.section('Wi-Fi')
+        g = Group()
+        self.wifi = Gtk.Switch()
+        self.wifi.connect('notify::active', self.toggle_wifi)
+        g.row('Wi-Fi', self.wifi, None)
+        self.box.pack_start(g, False, False, 0)
+        self.list = Group()
+        self.box.pack_start(self.list, False, False, 0)
+        line = Gtk.Box(spacing=10)
+        line.pack_start(btn('Обновить список', 'ghost', self.refresh), False, False, 0)
+        line.pack_start(btn('Расширенные настройки сети', 'ghost',
+                            lambda: subprocess.Popen(['systemsettings', 'kcm_networkmanagement'])), False, False, 0)
+        self.box.pack_start(line, False, False, 0)
+        self.refresh()
+
+    def clear(self, g):
+        for c in g.get_children():
+            g.remove(c)
+        g.n = 0
+
+    def refresh(self):
+        def load():
+            _, dev = sh(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device'])
+            _, radio = sh(['nmcli', 'radio', 'wifi'])
+            _, nets = sh(['nmcli', '-t', '-f', 'IN-USE,SSID,SIGNAL,SECURITY', 'device', 'wifi', 'list'], timeout=30)
+            return dev, radio, nets
+        bg(load, self.show)
+
+    def show(self, res):
+        dev, radio, nets = res
+        self.clear(self.status)
+        found = False
+        names = {'ethernet': 'Проводная сеть', 'wifi': 'Wi-Fi'}
+        for line in dev.splitlines():
+            p = line.split(':')
+            if len(p) < 4 or p[1] not in names:
+                continue
+            found = True
+            state = {'connected': 'Подключено', 'disconnected': 'Не подключено', 'unavailable': 'Недоступно',
+                     'connecting': 'Подключение…'}.get(p[2].split(' ')[0], p[2])
+            badge = Gtk.Label(label=state)
+            badge.get_style_context().add_class('badge')
+            self.status.row(names[p[1]], badge, p[3] or p[0])
+        if not found:
+            self.status.row('Сетевых устройств не найдено')
+        self.status.show_all()
+        on = radio.strip() == 'enabled'
+        self.wifi.handler_block_by_func(self.toggle_wifi)
+        self.wifi.set_active(on)
+        self.wifi.handler_unblock_by_func(self.toggle_wifi)
+        self.clear(self.list)
+        seen = set()
+        for line in nets.splitlines():
+            m = re.match(r'^(\*?):(.*):(\d+):(.*)$', line)
+            if not m or not m.group(2) or m.group(2) in seen:
+                continue
+            seen.add(m.group(2))
+            inuse, ssid, sig, sec = m.group(1) == '*', m.group(2).replace('\\:', ':'), int(m.group(3)), m.group(4)
+            if inuse:
+                w = Gtk.Label(label='Подключено')
+                w.get_style_context().add_class('badge')
+            else:
+                w = btn('Подключить', 'ghost', lambda s=ssid, sc=sec: self.connect_to(s, sc))
+            bars = '▂▄▆█'[:max(1, min(4, sig // 25 + 1))]
+            self.list.row(ssid, w, f'{bars}  {"защищена" if sec and sec != "--" else "открытая"}')
+        if not seen:
+            self.list.row('Сетей Wi-Fi не найдено' if on else 'Wi-Fi выключен',
+                          None, 'В виртуальной машине Wi-Fi обычно нет — интернет идёт через проводную сеть.')
+        self.list.show_all()
+
+    def toggle_wifi(self, sw, _p):
+        bg(lambda: sh(['nmcli', 'radio', 'wifi', 'on' if sw.get_active() else 'off']), lambda r: self.refresh())
+
+    def connect_to(self, ssid, sec):
+        pw = None
+        if sec and sec != '--':
+            pw = self.app.ask(f'Пароль для «{ssid}»', 'Введите пароль сети Wi-Fi', secret=True)
+            if pw is None:
+                return
+        cmd = ['nmcli', 'device', 'wifi', 'connect', ssid] + (['password', pw] if pw else [])
+
+        def done(r):
+            ok, out = r
+            if not ok:
+                self.app.note('Не удалось подключиться', out.splitlines()[-1] if out else '')
+            self.refresh()
+        bg(lambda: sh(cmd, timeout=60), done)
+
+
+# ---------------------------------------------------------------- sound
+class Sound(Page):
+    title, icon, keywords = 'Звук', 'volume', 'громкость звук микрофон динамики'
+
+    def build(self):
+        self.section('Вывод')
+        g = Group()
+        self.out = self.slider()
+        self.out_mute = Gtk.Switch()
+        g.row('Громкость', self.out)
+        g.row('Без звука', self.out_mute)
+        self.box.pack_start(g, False, False, 0)
+        self.section('Микрофон')
+        g = Group()
+        self.inp = self.slider()
+        self.inp_mute = Gtk.Switch()
+        g.row('Чувствительность', self.inp)
+        g.row('Выключить микрофон', self.inp_mute)
+        self.box.pack_start(g, False, False, 0)
+        self.note = lbl('', 'sub', wrap=True)
+        self.box.pack_start(self.note, False, False, 0)
+        self.box.pack_start(Gtk.Box(), False, False, 0)
+        line = Gtk.Box()
+        line.pack_start(btn('Устройства и расширенные настройки', 'ghost',
+                            lambda: subprocess.Popen(['systemsettings', 'kcm_pulseaudio'])), False, False, 0)
+        self.box.pack_start(line, False, False, 0)
+        self.out.connect('value-changed', lambda s: self.set_vol('@DEFAULT_AUDIO_SINK@', s))
+        self.inp.connect('value-changed', lambda s: self.set_vol('@DEFAULT_AUDIO_SOURCE@', s))
+        self.out_mute.connect('notify::active', lambda s, p: sh(['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '1' if s.get_active() else '0']))
+        self.inp_mute.connect('notify::active', lambda s, p: sh(['wpctl', 'set-mute', '@DEFAULT_AUDIO_SOURCE@', '1' if s.get_active() else '0']))
+        self.refresh()
+
+    def slider(self):
+        s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        s.set_draw_value(False)
+        s.set_size_request(260, -1)
+        return s
+
+    def read(self, target):
+        ok, out = sh(['wpctl', 'get-volume', target])
+        m = re.search(r'([\d.]+)', out) if ok else None
+        return (float(m.group(1)) * 100 if m else None), ('MUTED' in out)
+
+    def refresh(self):
+        missing = []
+        for target, s, sw, name in (('@DEFAULT_AUDIO_SINK@', self.out, self.out_mute, 'динамиков'),
+                                    ('@DEFAULT_AUDIO_SOURCE@', self.inp, self.inp_mute, 'микрофона')):
+            v, muted = self.read(target)
+            s.set_sensitive(v is not None)
+            sw.set_sensitive(v is not None)
+            if v is None:
+                missing.append(name)
+                continue
+            s.set_value(min(100, v))
+            sw.set_active(muted)
+        self.note.set_text(('Не найдено: ' + ', '.join(missing) + '. В VirtualBox включите звук в настройках машины.') if missing else '')
+
+    def set_vol(self, target, s):
+        sh(['wpctl', 'set-volume', target, f'{s.get_value() / 100:.2f}'])
+
+
+# ---------------------------------------------------------------- display
+class Display(Page):
+    title, icon, keywords = 'Экран', 'display', 'разрешение масштаб монитор экран'
+
+    def build(self):
+        self.section('Экран')
+        self.g = Group()
+        self.box.pack_start(self.g, False, False, 0)
+        self.hint = lbl('', 'sub', wrap=True)
+        self.box.pack_start(self.hint, False, False, 0)
+        line = Gtk.Box()
+        line.pack_start(btn('Расширенные настройки экрана', 'ghost',
+                            lambda: subprocess.Popen(['systemsettings', 'kcm_kscreen'])), False, False, 0)
+        self.box.pack_start(line, False, False, 0)
+        self.refresh()
+
+    def refresh(self):
+        bg(lambda: sh(['kscreen-doctor', '-j'], timeout=20), self.show)
+
+    def show(self, r):
+        ok, out = r
+        for c in self.g.get_children():
+            self.g.remove(c)
+        self.g.n = 0
+        try:
+            data = json.loads(out[out.index('{'):])
+        except Exception:
+            self.g.row('Не удалось получить сведения об экране')
+            self.g.show_all()
+            return
+        for o in data.get('outputs', []):
+            if not o.get('enabled'):
+                continue
+            name = o.get('name')
+            modes = {}
+            for m in o.get('modes', []):
+                key = f"{m['size']['width']}×{m['size']['height']}"
+                if key not in modes or m['refreshRate'] > modes[key]['refreshRate']:
+                    modes[key] = m
+            cur = o.get('currentModeId')
+            combo = Gtk.ComboBoxText()
+            order = sorted(modes.items(), key=lambda kv: -kv[1]['size']['width'] * kv[1]['size']['height'])
+            active = 0
+            for i, (k, m) in enumerate(order):
+                combo.append(m['id'], k)
+                if m['id'] == cur or any(mm['id'] == cur and f"{mm['size']['width']}×{mm['size']['height']}" == k for mm in o.get('modes', [])):
+                    active = i
+            combo.set_active(active)
+            combo.connect('changed', lambda c, n=name: self.apply(['output.%s.mode.%s' % (n, c.get_active_id())]))
+            self.g.row(f'Разрешение ({name})', combo)
+            sc = Gtk.ComboBoxText()
+            scales = ['1', '1.25', '1.5', '1.75', '2']
+            for s in scales:
+                sc.append(s, f'{int(float(s) * 100)} %')
+            curs = str(o.get('scale', 1)).rstrip('0').rstrip('.')
+            sc.set_active_id(curs if curs in scales else '1')
+            sc.connect('changed', lambda c, n=name: self.apply(['output.%s.scale.%s' % (n, c.get_active_id())]))
+            self.g.row('Масштаб', sc, 'Увеличивает текст и элементы — удобно на экранах Retina.')
+        self.hint.set_text('Если разрешение в VirtualBox не меняется, включите «Подогнать размер экрана» в меню «Вид» окна VirtualBox.')
+        self.g.show_all()
+
+    def apply(self, args):
+        bg(lambda: sh(['kscreen-doctor'] + args, timeout=30))
+
+
+# ---------------------------------------------------------------- keyboard
+class Keyboard(Page):
+    title, icon, keywords = 'Клавиатура', 'keyboard', 'раскладка язык клавиатура переключение'
+    LAYOUTS = [('us', 'Английская'), ('ru', 'Русская'), ('ua', 'Украинская'), ('by', 'Белорусская'),
+               ('pl', 'Польская'), ('de', 'Немецкая')]
+    SWITCH = [('grp:alt_shift_toggle', 'Alt + Shift'), ('grp:ctrl_shift_toggle', 'Ctrl + Shift'),
+              ('grp:win_space_toggle', 'Super + Пробел'), ('grp:caps_toggle', 'Caps Lock')]
+
+    def build(self):
+        self.section('Раскладки')
+        g = Group()
+        cur = self.read('LayoutList', 'us,ru').split(',')
+        self.checks = {}
+        for code, name in self.LAYOUTS:
+            sw = Gtk.Switch(active=code in cur)
+            sw.connect('notify::active', lambda *_: self.save())
+            self.checks[code] = sw
+            g.row(name, sw, code.upper())
+        self.box.pack_start(g, False, False, 0)
+        self.section('Переключение')
+        g = Group()
+        self.combo = Gtk.ComboBoxText()
+        for opt, name in self.SWITCH:
+            self.combo.append(opt, name)
+        opts = self.read('Options', 'grp:alt_shift_toggle')
+        self.combo.set_active_id(next((o for o, _ in self.SWITCH if o in opts), 'grp:alt_shift_toggle'))
+        self.combo.connect('changed', lambda *_: self.save())
+        g.row('Сочетание клавиш', self.combo, 'Super + Пробел занят поиском, выбирайте его, только если поиск не нужен.')
+        self.box.pack_start(g, False, False, 0)
+
+    def read(self, key, default):
+        ok, out = sh(['kreadconfig6', '--file', 'kxkbrc', '--group', 'Layout', '--key', key])
+        return out.strip() if ok and out.strip() else default
+
+    def save(self):
+        codes = [c for c, _ in self.LAYOUTS if self.checks[c].get_active()] or ['us']
+        for k, v in (('LayoutList', ','.join(codes)), ('DisplayNames', ','.join(c.upper() for c in codes)),
+                     ('Options', self.combo.get_active_id() or 'grp:alt_shift_toggle'), ('ResetOldOptions', 'true'),
+                     ('Use', 'true')):
+            sh(['kwriteconfig6', '--file', 'kxkbrc', '--group', 'Layout', '--key', k, v])
+        sh(['dbus-send', '--session', '--type=signal', '/Layouts', 'org.kde.keyboard.reloadConfig'])
+
+
+# ---------------------------------------------------------------- date & time
+class DateTime(Page):
+    title, icon, keywords = 'Дата и время', 'clock', 'время дата часовой пояс'
+
+    def build(self):
+        self.section('Время')
+        g = Group()
+        self.now = lbl('', 'text')
+        g.row('Сейчас', self.now)
+        self.ntp = Gtk.Switch()
+        self.ntp.connect('notify::active', lambda s, p: bg(lambda: sh(['timedatectl', 'set-ntp', 'true' if s.get_active() else 'false'], timeout=60)))
+        g.row('Синхронизировать через интернет', self.ntp)
+        self.tz = Gtk.ComboBoxText.new_with_entry()
+        self.tz.set_size_request(260, -1)
+        g.row('Часовой пояс', self.tz, 'Начните вводить город, например Kyiv или Moscow.')
+        self.box.pack_start(g, False, False, 0)
+        ok, zones = sh(['timedatectl', 'list-timezones'])
+        self.zones = zones.split() if ok else []
+        comp = Gtk.EntryCompletion()
+        store = Gtk.ListStore(str)
+        for z in self.zones:
+            store.append([z])
+            self.tz.append_text(z)
+        comp.set_model(store)
+        comp.set_text_column(0)
+        comp.set_match_func(lambda c, key, it: key.lower() in store[it][0].lower())
+        comp.connect('match-selected', lambda c, m, it: self.set_tz(m[it][0]) or False)
+        self.tz.get_child().set_completion(comp)
+        self.tz.connect('changed', self.on_tz)
+        self.refresh()
+        GLib.timeout_add_seconds(1, self.tick)
+
+    def refresh(self):
+        ok, out = sh(['timedatectl', 'show', '-p', 'Timezone', '-p', 'NTP'])
+        vals = dict(l.split('=', 1) for l in out.splitlines() if '=' in l)
+        self.cur_tz = vals.get('Timezone', '')
+        self.tz.get_child().set_text(self.cur_tz)
+        self.ntp.set_active(vals.get('NTP') == 'yes')
+        self.tick()
+
+    def tick(self):
+        self.now.set_text(GLib.DateTime.new_now_local().format('%H:%M:%S   %d.%m.%Y'))
+        return True
+
+    def on_tz(self, c):
+        t = c.get_active_text()
+        if c.get_active() >= 0 and t in self.zones and t != self.cur_tz:
+            self.set_tz(t)
+
+    def set_tz(self, z):
+        self.cur_tz = z
+        bg(lambda: sh(['timedatectl', 'set-timezone', z], timeout=120), lambda r: self.refresh())
+
+
+# ---------------------------------------------------------------- account
+class Account(Page):
+    title, icon, keywords = 'Пользователь', 'user', 'пароль пользователь аккаунт имя'
+
+    def build(self):
+        import pwd
+        p = pwd.getpwuid(os.getuid())
+        self.user = p.pw_name
+        full = p.pw_gecos.split(',')[0] or p.pw_name
+        head = Gtk.Box(spacing=16)
+        av = Gtk.Label(label=full[:1].upper())
+        av.set_size_request(64, 64)
+        av.get_style_context().add_class('avatar')
+        prov = Gtk.CssProvider()
+        prov.load_from_data(b'.avatar { background: #2B2463; border: 3px solid #FF9A5C; border-radius: 40px; font-size: 28px; font-weight: 800; color: #ECEAF6; }')
+        av.get_style_context().add_provider(prov, Gtk.STYLE_PROVIDER_PRIORITY_USER + 30)
+        head.pack_start(av, False, False, 0)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
+        v.pack_start(lbl(full, 'h1'), False, False, 0)
+        v.pack_start(lbl(f'Имя для входа: {self.user}', 'sub'), False, False, 0)
+        head.pack_start(v, False, False, 0)
+        self.box.pack_start(head, False, False, 6)
+        self.section('Безопасность')
+        g = Group()
+        g.row('Пароль', btn('Сменить пароль…', 'ghost', self.change_pw), 'Нужен для входа и для установки программ.')
+        self.box.pack_start(g, False, False, 0)
+        self.section('Сеанс')
+        g = Group()
+        g.row('Выйти из системы', btn('Выйти', 'ghost', lambda: sh(['qdbus6', 'org.kde.Shutdown', '/Shutdown', 'logout'])))
+        self.box.pack_start(g, False, False, 0)
+
+    def change_pw(self):
+        live = os.path.exists('/etc/casper.conf')
+        if live:
+            self.app.note('Live-режим', 'В live-режиме пароль не сохраняется. Сначала установите VoidOS на диск.')
+            return
+        new = self.app.ask('Новый пароль', 'Введите новый пароль (не короче 4 символов)', secret=True, confirm=True)
+        if not new:
+            return
+        if len(new) < 4:
+            self.app.note('Слишком короткий пароль', 'Пароль должен быть не короче 4 символов.')
+            return
+
+        def done(r):
+            ok, out = r
+            self.app.note('Пароль изменён' if ok else 'Пароль не изменён',
+                          'Используйте новый пароль при следующем входе.' if ok else (out.splitlines()[-1] if out else 'Отменено'))
+        # pkexec asks for the current password, then chpasswd sets the new one
+        bg(lambda: sh(['pkexec', '/usr/sbin/chpasswd'], inp=f'{self.user}:{new}\n', timeout=180), done)
+
+
+# ---------------------------------------------------------------- updates
+class Updates(Page):
+    title, icon, keywords = 'Обновления', 'reboot', 'обновление версия'
+
+    def build(self):
+        ver = open(f'{SHARE}/version').read().strip() if os.path.exists(f'{SHARE}/version') else '?'
+        g = Group()
+        g.row(f'VoidOS {ver}', btn('Проверить обновления', 'primary', lambda: subprocess.Popen(['voidos-updater'])),
+              'Обновления приходят с GitHub и ставятся в один клик.')
+        self.box.pack_start(g, False, False, 0)
+        self.section('Уведомления')
+        g = Group()
+        self.auto = Gtk.Switch(active=not self.hidden())
+        self.auto.connect('notify::active', self.set_auto)
+        g.row('Сообщать о новых версиях', self.auto, 'Проверка раз в 6 часов и после входа.')
+        self.box.pack_start(g, False, False, 0)
+
+    @staticmethod
+    def path():
+        return os.path.expanduser('~/.config/autostart/voidos-update-notify.desktop')
+
+    def hidden(self):
+        try:
+            return 'Hidden=true' in open(self.path()).read()
+        except OSError:
+            return False
+
+    def set_auto(self, sw, _p):
+        if sw.get_active():
+            try:
+                os.remove(self.path())
+            except OSError:
+                pass
+        else:
+            os.makedirs(os.path.dirname(self.path()), exist_ok=True)
+            open(self.path(), 'w').write('[Desktop Entry]\nType=Application\nName=VoidOS updates\nExec=voidos-update-notify\nHidden=true\n')
+
+
+# ---------------------------------------------------------------- about
+class About(Page):
+    title, icon, keywords = 'Об этой системе', 'info', 'система версия процессор память диск'
+
+    def build(self):
+        head = Gtk.Box(spacing=18)
+        try:
+            head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(f'{SHARE}/logo.svg', 72, 72)), False, False, 0)
+        except Exception:
+            pass
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER)
+        ver = open(f'{SHARE}/version').read().strip() if os.path.exists(f'{SHARE}/version') else '?'
+        v.pack_start(lbl(f'VoidOS {ver}', 'h1'), False, False, 0)
+        v.pack_start(lbl('Космос внутри твоего компьютера', 'sub'), False, False, 0)
+        head.pack_start(v, False, False, 0)
+        self.box.pack_start(head, False, False, 8)
+        self.g = Group()
+        self.box.pack_start(self.g, False, False, 0)
+        line = Gtk.Box()
+        line.pack_start(btn('Все настройки KDE…', 'ghost', lambda: subprocess.Popen(['systemsettings'])), False, False, 0)
+        self.box.pack_start(line, False, False, 6)
+        bg(self.collect, self.show)
+
+    def collect(self):
+        info = []
+        _, cpu = sh(['lscpu'])
+        m = re.search(r'Model name:\s*(.+)', cpu) or re.search(r'Имя модели:\s*(.+)', cpu)
+        cores = os.cpu_count()
+        info.append(('Процессор', f'{m.group(1).strip() if m else "?"} · ядер: {cores}'))
+        try:
+            kb = int(re.search(r'MemTotal:\s*(\d+)', open('/proc/meminfo').read()).group(1))
+            info.append(('Память', f'{kb / 1024 / 1024:.1f} ГБ'))
+        except Exception:
+            pass
+        st = os.statvfs('/')
+        total, free = st.f_blocks * st.f_frsize, st.f_bavail * st.f_frsize
+        info.append(('Диск', f'свободно {free / 1e9:.0f} из {total / 1e9:.0f} ГБ'))
+        _, gpu = sh(['sh', '-c', "lspci 2>/dev/null | grep -iE 'vga|3d|display' | head -1 | cut -d: -f3"])
+        if gpu:
+            info.append(('Графика', gpu.strip()))
+        _, virt = sh(['systemd-detect-virt'])
+        if virt and virt != 'none':
+            info.append(('Работает в', {'oracle': 'VirtualBox', 'kvm': 'KVM / QEMU', 'qemu': 'QEMU', 'vmware': 'VMware'}.get(virt, virt)))
+        info.append(('Ядро Linux', os.uname().release))
+        _, pl = sh(['plasmashell', '--version'])
+        base = 'Ubuntu 26.04 LTS'
+        mv = re.search(r'(\d+\.\d+(?:\.\d+)?)', pl or '')
+        if mv:
+            base += ' · KDE Plasma ' + mv.group(1)
+        info.append(('Основа', base))
+        info.append(('Имя компьютера', os.uname().nodename))
+        return info
+
+    def show(self, info):
+        for k, v in info:
+            self.g.row(k, lbl(v, 'sub', ellipsize=Pango.EllipsizeMode.END, max_width_chars=48))
+        self.g.show_all()
+
+
+PAGES = [Appearance, Network, Sound, Display, Keyboard, DateTime, Account, Updates, About]
+
+
+class Settings(Gtk.Window):
+    def __init__(self, start=None):
+        super().__init__(title='Настройки')
+        self.set_default_size(980, 680)
+        self.get_style_context().add_class('settings')
+        try:
+            self.set_icon_from_file(f'{ICONS}/gear-o.svg')
+        except Exception:
+            pass
+        root = Gtk.Box()
+        self.add(root)
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        side.get_style_context().add_class('side')
+        side.set_size_request(230, -1)
+        root.pack_start(side, False, False, 0)
+        self.search = Gtk.SearchEntry(placeholder_text='Поиск настроек')
+        self.search.connect('search-changed', self.filter)
+        side.pack_start(self.search, False, False, 6)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=160)
+        root.pack_start(self.stack, True, True, 0)
+        self.navs, self.pages = {}, {}
+        for P in PAGES:
+            b = Gtk.Button()
+            b.get_style_context().add_class('nav')
+            h = Gtk.Box(spacing=10)
+            h.pack_start(img(P.icon, 18), False, False, 0)
+            h.pack_start(Gtk.Label(label=P.title, xalign=0), True, True, 0)
+            b.add(h)
+            b.connect('clicked', lambda _b, p=P: self.open(p))
+            side.pack_start(b, False, False, 0)
+            self.navs[P] = b
+        names = {p.__name__.lower(): p for p in PAGES}
+        self.open(names.get((start or '').lower(), PAGES[0]))
+
+    def open(self, P):
+        if P not in self.pages:
+            page = P(self)
+            self.pages[P] = page
+            self.stack.add_named(page, P.__name__)
+            page.show_all()
+        else:
+            self.pages[P].refresh()
+        self.stack.set_visible_child(self.pages[P])
+        for p, b in self.navs.items():
+            ctx = b.get_style_context()
+            (ctx.add_class if p is P else ctx.remove_class)('active')
+
+    def filter(self, e):
+        q = e.get_text().strip().lower()
+        first = None
+        for P, b in self.navs.items():
+            hit = not q or q in (P.title + ' ' + P.keywords).lower()
+            b.set_visible(hit)
+            if hit and first is None:
+                first = P
+        if q and first:
+            self.open(first)
+
+    def retheme(self, _light=None):
+        if Appearance in self.pages:
+            self.pages[Appearance].refresh()
+        # sidebar icons have light and dark variants
+        for P, b in self.navs.items():
+            h = b.get_child()
+            old = h.get_children()[0]
+            h.remove(old)
+            new = img(P.icon, 18)
+            h.pack_start(new, False, False, 0)
+            h.reorder_child(new, 0)
+            new.show()
+
+    def ask(self, title, text, secret=False, confirm=False):
+        d = Gtk.Dialog(title=title, transient_for=self, modal=True)
+        d.add_button('Отмена', Gtk.ResponseType.CANCEL)
+        ok = d.add_button('Готово', Gtk.ResponseType.OK)
+        ok.get_style_context().add_class('primary')
+        d.set_default_response(Gtk.ResponseType.OK)
+        box = d.get_content_area()
+        box.set_spacing(10)
+        box.set_border_width(18)
+        box.pack_start(lbl(text, 'text', wrap=True), False, False, 0)
+        e = Gtk.Entry(visibility=not secret, activates_default=True)
+        box.pack_start(e, False, False, 0)
+        e2 = None
+        if confirm:
+            box.pack_start(lbl('Повторите', 'sub'), False, False, 0)
+            e2 = Gtk.Entry(visibility=not secret, activates_default=True)
+            box.pack_start(e2, False, False, 0)
+        d.show_all()
+        while True:
+            r = d.run()
+            if r != Gtk.ResponseType.OK:
+                d.destroy()
+                return None
+            if e2 is not None and e.get_text() != e2.get_text():
+                e2.set_text('')
+                e2.set_placeholder_text('Пароли не совпадают')
+                continue
+            val = e.get_text()
+            d.destroy()
+            return val
+
+    def note(self, title, text):
+        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.INFO,
+                              buttons=Gtk.ButtonsType.OK, text=title)
+        d.format_secondary_text(text)
+        d.run()
+        d.destroy()
+
+
+if __name__ == '__main__':
+    import sys
+    theme = voidtheme.apply(CSS, Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
+    w = Settings(sys.argv[1] if len(sys.argv) > 1 else None)
+    theme.listeners.append(w.retheme)
+    w.connect('destroy', Gtk.main_quit)
+    w.show_all()
+    Gtk.main()
