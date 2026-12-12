@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Обновления VoidOS
+GenericName=Настройки
+Exec=voidos-settings updates
+Icon=/usr/share/voidos/icons/gear-o.svg
+Categories=Settings;X-VoidOS;
+Keywords=обновления;обновить;версия;
+X-VoidOS-SettingsPage=true

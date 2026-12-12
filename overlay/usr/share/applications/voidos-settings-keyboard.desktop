@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Раскладка клавиатуры
+GenericName=Настройки
+Exec=voidos-settings keyboard
+Icon=/usr/share/voidos/icons/gear-o.svg
+Categories=Settings;X-VoidOS;
+Keywords=клавиатура;раскладка;язык;
+X-VoidOS-SettingsPage=true

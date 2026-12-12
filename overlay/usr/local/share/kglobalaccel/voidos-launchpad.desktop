@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Launchpad
+GenericName=Все программы
+Comment=Все программы на одном экране
+Exec=voidos-launchpad
+Icon=/usr/share/voidos/icons/launchpad.svg
+Categories=System;
+Keywords=apps;программы;приложения;launchpad;
+StartupNotify=false
+X-KDE-Shortcuts=Meta+A

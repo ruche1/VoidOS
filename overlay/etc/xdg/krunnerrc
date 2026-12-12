@@ -1,0 +1,16 @@
+[General]
+FreeFloating=true
+ActivateWhenTypingOnDesktop=true
+historyBehavior=CompletionSuggestion
+RetainPriorSearch=false
+
+[Plugins]
+calculatorEnabled=true
+unitconverterEnabled=true
+servicesEnabled=true
+krunner_systemsettingsEnabled=true
+locationsEnabled=true
+recentdocumentsEnabled=true
+webshortcutsEnabled=false
+krunner_spellcheckEnabled=false
+krunner_dictionaryEnabled=false

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Обои и тема
+GenericName=Настройки
+Exec=voidos-settings appearance
+Icon=/usr/share/voidos/icons/gear-o.svg
+Categories=Settings;X-VoidOS;
+Keywords=тема;тёмная;светлая;обои;фон;анимации;оформление;
+X-VoidOS-SettingsPage=true

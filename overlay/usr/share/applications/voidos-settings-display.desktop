@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Экран и разрешение
+GenericName=Настройки
+Exec=voidos-settings display
+Icon=/usr/share/voidos/icons/gear-o.svg
+Categories=Settings;X-VoidOS;
+Keywords=экран;разрешение;масштаб;монитор;
+X-VoidOS-SettingsPage=true

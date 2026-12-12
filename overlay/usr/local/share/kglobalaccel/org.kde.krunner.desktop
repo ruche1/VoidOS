@@ -1,0 +1,20 @@
+[Desktop Entry]
+Exec=/usr/bin/krunner
+Name=KRunner
+Name[ru]=Открыть строку поиска и запуска KRunner
+Icon=krunner
+OnlyShowIn=KDE;
+Type=Application
+DBusActivatable=True
+X-DBUS-StartupType=Unique
+X-DBUS-ServiceName=org.kde.krunner
+StartupNotify=false
+X-KDE-Shortcuts=Meta+Space,Alt+Space,Alt+F2,Search
+Actions=RunClipboard
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management
+
+[Desktop Action RunClipboard]
+Exec=krunner -c
+Name=Run command on clipboard contents
+Name[ru]=Запустить команду из буфера обмена
+X-KDE-Shortcuts=Alt+Shift+F2

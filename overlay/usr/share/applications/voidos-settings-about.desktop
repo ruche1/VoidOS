@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Об этой системе
+GenericName=Настройки
+Exec=voidos-settings about
+Icon=/usr/share/voidos/icons/gear-o.svg
+Categories=Settings;X-VoidOS;
+Keywords=система;процессор;память;версия;
+X-VoidOS-SettingsPage=true

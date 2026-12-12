@@ -1,0 +1,254 @@
+#!/usr/bin/python3
+# VoidOS Launchpad: all apps as a full-screen grid over the blurred wallpaper.
+# Start it again (dock icon, Super+A) to close it. Esc, a click on empty space or
+# launching an app closes it too. Typing anywhere searches.
+import locale, os, re, sys
+import warnings
+warnings.filterwarnings('ignore', category=DeprecationWarning)
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Gio, Pango
+
+SHARE = '/usr/share/voidos'
+HIDE = {'voidos-launchpad.desktop', 'voidos-theme-toggle.desktop', 'org.kde.plasma.emojier.desktop',
+        'kvantummanager.desktop', 'systemsettings.desktop', 'org.kde.kuserfeedback-console.desktop'}
+
+CSS = b"""
+* { font-family: Inter, sans-serif; }
+window.launchpad { background: transparent; }
+entry.search { background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.22);
+               border-radius: 12px; min-height: 36px; min-width: 300px; padding: 0 14px; box-shadow: none;
+               caret-color: #FF9A5C; font-size: 14px; }
+entry.search image { color: rgba(255,255,255,0.75); }
+button.app { background: none; border: none; box-shadow: none; border-radius: 18px; padding: 10px 6px; }
+button.app:hover, button.app:focus { background: rgba(255,255,255,0.12); }
+button.app.first { background: rgba(255,154,92,0.22); }
+button.app label { color: #FFFFFF; font-size: 13px; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+.empty { color: rgba(255,255,255,0.8); font-size: 15px; }
+scrolledwindow, viewport, flowbox, flowboxchild { background: transparent; border: none; }
+flowboxchild { padding: 0; }
+flowboxchild:focus, flowboxchild:selected { background: none; }
+"""
+
+
+def wallpaper_path():
+    try:
+        txt = open(os.path.expanduser('~/.config/plasma-org.kde.plasma.desktop-appletsrc')).read()
+        m = re.findall(r'^Image=(?:file://)?(.+)$', txt, re.M)
+        if m and os.path.exists(m[-1]):
+            return m[-1]
+    except OSError:
+        pass
+    for p in (f'{SHARE}/wallpapers/cosmos.svg', f'{SHARE}/wallpaper.png'):
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def blurred(path, w, h):
+    """Cheap, smooth blur: shrink the picture a lot, then scale it back up."""
+    try:
+        src = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 640, -1, True)
+        sw, sh_ = src.get_width(), src.get_height()
+        # cover the screen
+        s = max(w / sw, h / sh_)
+        cw, ch = int(w / s), int(h / s)
+        src = src.new_subpixbuf((sw - cw) // 2, (sh_ - ch) // 2, cw, ch)
+        tiny = src.scale_simple(max(8, cw // 22), max(5, ch // 22), GdkPixbuf.InterpType.BILINEAR)
+        mid = tiny.scale_simple(max(16, cw // 6), max(10, ch // 6), GdkPixbuf.InterpType.BILINEAR)
+        return mid.scale_simple(w, h, GdkPixbuf.InterpType.BILINEAR)
+    except Exception:
+        return None
+
+
+def apps():
+    out = []
+    for a in Gio.AppInfo.get_all():
+        if not a.should_show() or a.get_id() in HIDE:
+            continue
+        if hasattr(a, 'get_string') and a.get_string('X-VoidOS-SettingsPage'):
+            continue
+        out.append(a)
+    out.sort(key=lambda a: locale.strxfrm(a.get_display_name().lower()))
+    return out
+
+
+class Launchpad(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title='Launchpad')
+        self.get_style_context().add_class('launchpad')
+        self.set_decorated(False)
+        self.set_skip_taskbar_hint(True)
+        screen = self.get_screen()
+        vis = screen.get_rgba_visual()
+        if vis:
+            self.set_visual(vis)
+        self.set_app_paintable(True)
+        mon = Gdk.Display.get_default().get_monitor(0).get_geometry()
+        self.W, self.H = mon.width, mon.height
+        self.bg = None
+        wp = wallpaper_path()
+        if wp:
+            self.bg = blurred(wp, self.W, self.H)
+        self.connect('draw', self.draw_bg)
+        self.connect('key-press-event', self.on_key)
+        self.connect('button-press-event', lambda *_: self.close_soon())
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=48, margin_bottom=110)
+        self.add(root)
+        top = Gtk.Box(halign=Gtk.Align.CENTER)
+        self.search = Gtk.SearchEntry(placeholder_text='Поиск')
+        self.search.get_style_context().add_class('search')
+        self.search.connect('search-changed', lambda *_: self.fill())
+        self.search.connect('activate', lambda *_: self.launch_first())
+        top.pack_start(self.search, False, False, 0)
+        root.pack_start(top, False, False, 0)
+
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        cols = max(4, min(8, (self.W - 160) // 150))
+        self.grid = Gtk.FlowBox(max_children_per_line=cols, min_children_per_line=cols, homogeneous=True,
+                                selection_mode=Gtk.SelectionMode.NONE, row_spacing=18, column_spacing=10,
+                                valign=Gtk.Align.START, halign=Gtk.Align.CENTER)
+        self.grid.set_size_request(min(self.W - 120, cols * 150), -1)
+        sw.add(self.grid)
+        self.empty = Gtk.Label(label='Ничего не найдено')
+        self.empty.get_style_context().add_class('empty')
+        root.pack_start(self.empty, False, False, 0)
+        root.pack_start(sw, True, True, 0)
+
+        self.all = apps()
+        self.first = None
+        self.fill()
+        self.set_opacity(0)
+        self.set_default_size(self.W, self.H)
+        self.show_all()
+        GLib.idle_add(self.fullscreen)   # after the first frame (cage crashes otherwise)
+        self.empty.hide()
+        self.search.grab_focus()
+        self.fade(0, 1, 140)
+
+    # ---- drawing / animation
+    def draw_bg(self, w, cr):
+        if self.bg:
+            Gdk.cairo_set_source_pixbuf(cr, self.bg, 0, 0)
+            cr.paint()
+            cr.set_source_rgba(0.04, 0.05, 0.12, 0.42)
+        else:
+            cr.set_source_rgba(0.04, 0.05, 0.12, 0.92)
+        cr.paint()
+        return False
+
+    def fade(self, a, b, ms, then=None):
+        steps = max(1, ms // 16)
+        state = {'i': 0}
+
+        def tick():
+            state['i'] += 1
+            t = state['i'] / steps
+            t = 1 - (1 - t) ** 3            # ease-out
+            self.set_opacity(a + (b - a) * min(1, t))
+            if state['i'] >= steps:
+                if then:
+                    then()
+                return False
+            return True
+        GLib.timeout_add(16, tick)
+
+    def close_soon(self):
+        self.fade(1, 0, 110, self.destroy)
+        return True
+
+    # ---- content
+    def item(self, a):
+        b = Gtk.Button()
+        b.get_style_context().add_class('app')
+        b.set_size_request(130, 120)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        icon = a.get_icon() or Gio.ThemedIcon.new('application-x-executable')
+        im = Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DIALOG)
+        im.set_pixel_size(64)
+        v.pack_start(im, False, False, 0)
+        l = Gtk.Label(label=a.get_display_name(), ellipsize=Pango.EllipsizeMode.END, max_width_chars=14,
+                      justify=Gtk.Justification.CENTER, wrap=True, lines=2)
+        v.pack_start(l, False, False, 0)
+        b.add(v)
+        b.set_tooltip_text(a.get_description() or a.get_display_name())
+        b.connect('clicked', lambda *_: self.launch(a))
+        # a click on a button must not reach the window (which closes Launchpad)
+        b.connect('button-press-event', lambda *_: False)
+        return b
+
+    def match(self, a, q):
+        hay = ' '.join(filter(None, [a.get_display_name(), a.get_name(), a.get_description() or '',
+                                     (a.get_generic_name() if hasattr(a, 'get_generic_name') else '') or '',
+                                     a.get_executable() or '',
+                                     ' '.join(a.get_keywords()) if hasattr(a, 'get_keywords') else '']))
+        return all(word in hay.lower() for word in q.split())
+
+    def fill(self):
+        for c in self.grid.get_children():
+            self.grid.remove(c)
+        q = self.search.get_text().strip().lower()
+        shown = [a for a in self.all if not q or self.match(a, q)]
+        self.first = shown[0] if shown else None
+        for i, a in enumerate(shown):
+            b = self.item(a)
+            if q and i == 0:
+                b.get_style_context().add_class('first')
+            self.grid.add(b)
+        self.grid.show_all()
+        if q and not shown:
+            self.empty.show()
+        else:
+            self.empty.hide()
+
+    def launch(self, a):
+        try:
+            ctx = Gdk.Display.get_default().get_app_launch_context()
+            a.launch([], ctx)
+        except Exception as e:
+            print('launch failed:', e, file=sys.stderr)
+        self.close_soon()
+
+    def launch_first(self):
+        if self.first:
+            self.launch(self.first)
+
+    def on_key(self, w, ev):
+        if ev.keyval == Gdk.KEY_Escape:
+            if self.search.get_text():
+                self.search.set_text('')
+            else:
+                self.close_soon()
+            return True
+        if not self.search.has_focus() and ev.string and ev.string.isprintable() and ev.keyval not in (Gdk.KEY_Return, Gdk.KEY_space, Gdk.KEY_Tab):
+            self.search.grab_focus_without_selecting()
+            self.search.set_text(self.search.get_text() + ev.string)
+            self.search.set_position(-1)
+            return True
+        return False
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id='org.voidos.Launchpad', flags=Gio.ApplicationFlags.FLAGS_NONE)
+        self.win = None
+
+    def do_activate(self):
+        if self.win:              # started again while open: close (toggle)
+            self.win.close_soon()
+            return
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
+        self.win = Launchpad(self)
+        self.win.connect('destroy', lambda *_: setattr(self, 'win', None))
+
+
+if __name__ == '__main__':
+    try:
+        locale.setlocale(locale.LC_ALL, '')
+    except locale.Error:
+        pass
+    App().run(sys.argv)

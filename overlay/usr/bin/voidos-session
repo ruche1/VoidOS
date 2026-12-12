@@ -42,6 +42,14 @@ if [ ! -f "$HOME/.config/voidos-migrated-0.6" ] && [ -f "$HOME/.config/user-dirs
   [ -f "$XDG_DESKTOP_DIR/settings.desktop" ] && cp /usr/share/voidos/desktop/settings.desktop "$XDG_DESKTOP_DIR/settings.desktop" && chmod 755 "$XDG_DESKTOP_DIR/settings.desktop"
   touch "$HOME/.config/voidos-migrated-0.6"
 fi
+# 0.7: Super+A opens Launchpad (it was "next activity", which nobody uses here)
+if [ ! -f "$HOME/.config/voidos-migrated-0.7b" ]; then
+  for g in plasmashell ActivityManager; do
+    kwriteconfig6 --file kglobalshortcutsrc --group $g --key "next activity" "none,none,На одну комнату вперёд"
+  done
+  kwriteconfig6 --file kglobalshortcutsrc --group services --group voidos-launchpad.desktop --key _launch --delete
+  touch "$HOME/.config/voidos-migrated-0.7b"
+fi
 if command -v dbus-run-session >/dev/null && [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
   exec dbus-run-session startplasma-wayland
 fi

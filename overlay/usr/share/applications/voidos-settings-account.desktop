@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Пароль и пользователь
+GenericName=Настройки
+Exec=voidos-settings account
+Icon=/usr/share/voidos/icons/gear-o.svg
+Categories=Settings;X-VoidOS;
+Keywords=пароль;пользователь;аккаунт;
+X-VoidOS-SettingsPage=true
