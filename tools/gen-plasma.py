@@ -38,14 +38,18 @@ class Svg:
                               + STYLE + ''.join(self.parts) + '</svg>')
 
 
-def frame(svg, R, fill_op, border_op, margin, prefix='', mask=False, shadow=0, inset=None, highlight=True):
+def frame(svg, R, fill_op, border_op, margin, prefix='', mask=False, shadow=0, inset=None, highlight=True, rim='text'):
     """9-slice rounded glass frame. R corner radius, margins = content padding."""
     p = prefix
     bg = f'class="ColorScheme-Background" fill="currentColor" fill-opacity="{fill_op}"'
     # borders are drawn as filled shapes: strokes would grow the element bounds and make
     # the stretched 1px edge pieces render half-transparent
-    bd = f'class="ColorScheme-Text" fill="currentColor" fill-opacity="{border_op}"'
-    hl = f'class="ColorScheme-Text" fill="currentColor" fill-opacity="{0.06 if highlight else 0}"'
+    if rim == 'white':   # Liquid-Glass rim: always a light edge, in both themes
+        bd = f'fill="#FFFFFF" fill-opacity="{border_op}"'
+        hl = f'fill="#FFFFFF" fill-opacity="{0.10 if highlight else 0}"'
+    else:
+        bd = f'class="ColorScheme-Text" fill="currentColor" fill-opacity="{border_op}"'
+        hl = f'class="ColorScheme-Text" fill="currentColor" fill-opacity="{0.06 if highlight else 0}"'
     corner = f'M0 {R} A{R} {R} 0 0 1 {R} 0 L{R} {R} Z'
     ring = f'M0 {R} A{R} {R} 0 0 1 {R} 0 L{R} 1 A{R-1} {R-1} 0 0 0 1 {R} Z'
     rot = {'topleft': '', 'topright': f'translate({R},0) scale(-1,1)',
@@ -86,15 +90,19 @@ def frame(svg, R, fill_op, border_op, margin, prefix='', mask=False, shadow=0, i
 
 
 def build():
-    # top bar and dock
-    s = Svg()
-    frame(s, R=18, fill_op=0.62, border_op=0.14, margin=4, shadow=14, inset=8)
+    # panels: default look, plus edge-specific looks that Plasma picks by panel position:
+    #   north- = the top menu bar: a light frosted strip, no frame, no shadow (macOS style)
+    #   south- = the dock and the clock: Liquid Glass, big radius, light rim
+    def panels(opaque):
+        s = Svg()
+        f = 1.0 if opaque else None
+        frame(s, R=18, fill_op=f or 0.62, border_op=0.14, margin=4, shadow=14, inset=8)
+        frame(s, R=2, fill_op=f or 0.30, border_op=0.0, margin=3, prefix='north-', highlight=False, inset=0)
+        frame(s, R=24, fill_op=f or 0.42, border_op=0.26, margin=5, prefix='south-', shadow=18, inset=8, rim='white')
+        return s
     for d in ('widgets', 'translucent/widgets'):
-        s.write(f'{T}/{d}/panel-background.svg')
-    # solid variant for when there is no compositing
-    s = Svg()
-    frame(s, R=18, fill_op=1.0, border_op=0.14, margin=4, shadow=14, inset=8)
-    s.write(f'{T}/opaque/widgets/panel-background.svg')
+        panels(False).write(f'{T}/{d}/panel-background.svg')
+    panels(True).write(f'{T}/opaque/widgets/panel-background.svg')
 
     # popups: start menu, calendar, system tray
     for d, op in (('dialogs', 0.80), ('translucent/dialogs', 0.80), ('opaque/dialogs', 1.0)):

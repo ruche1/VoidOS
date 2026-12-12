@@ -42,6 +42,12 @@ I = {
     'user': 'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 20a8 8 0 0 1 16 0',
     'clock': 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 7v5l3 2',
     'info': 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 11v5M12 8h.01',
+    'camera': 'M4 8h3l2-3h6l2 3h3v11H4zM9 13a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+    'image': 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
+    'box': 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
+    'bluetooth': 'M7 7l10 10-5 4V3l5 4L7 17',
+    'smile': 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M8.5 14a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01',
+    'trash': 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6',
 }
 COLORS = {'w': '#ECEAF6', 'o': '#FF9A5C', 'v': '#8E7CFF', 'd': '#2A1406'}
 for n, d in I.items():
@@ -97,4 +103,34 @@ with open(f'{ICONS}/launchpad.svg', 'w') as f:
             '<rect x="4" y="4" width="56" height="56" rx="14" fill="url(#g)"/>'
             '<rect x="4.5" y="4.5" width="55" height="55" rx="13.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.18"/>'
             + dots + '</svg>')
+# App icons: VoidOS squircle tiles with a gradient and a white line glyph
+APPS = os.path.join(ROOT, 'usr/share/voidos/apps')
+os.makedirs(APPS, exist_ok=True)
+TILES = {   # name: (glyph, top colour, bottom colour)
+    'files': ('files', '#7C6CFF', '#4B3CC4'), 'terminal': ('term', '#2B2463', '#0F1128'),
+    'calculator': ('calc', '#FFB07A', '#F2803A'), 'text': ('notes', '#FFD27A', '#F2A93A'),
+    'monitor': ('pulse', '#5CE1C5', '#2FA88E'), 'screenshot': ('camera', '#B4A6FF', '#7C6CFF'),
+    'photos': ('image', '#FF8E99', '#F2803A'), 'archives': ('box', '#D9B47F', '#9A6A38'),
+    'browser': ('web', '#6FD3FF', '#2F7FD8'), 'store': ('store', '#FF9A5C', '#FF5C7A'),
+    'settings': ('gear', '#8A87B0', '#4A4870'), 'updates': ('reboot', '#7FEAD4', '#2FA88E'),
+    'installer': ('download', '#A99BFF', '#FF9A5C'), 'bluetooth': ('bluetooth', '#6FB8FF', '#2F6BC4'),
+    'emoji': ('smile', '#FFE07A', '#FFB03A'), 'theme': ('moon', '#4A4870', '#14162E'),
+    'trash': ('trash', '#9A97C0', '#5A5878'),
+}
+for name, (g, top, bot) in TILES.items():
+    with open(f'{APPS}/{name}.svg', 'w') as f:
+        f.write('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">'
+                f'<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/>'
+                f'<stop offset="1" stop-color="{bot}"/></linearGradient>'
+                '<linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/>'
+                '<stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs>'
+                # squircle-ish tile (radius 28 on a 112 tile), soft rim highlight
+                '<rect x="8" y="8" width="112" height="112" rx="28" fill="url(#g)"/>'
+                '<rect x="8" y="8" width="112" height="112" rx="28" fill="url(#h)"/>'
+                '<rect x="8.75" y="8.75" width="110.5" height="110.5" rx="27.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>'
+                f'<g transform="translate(34 34) scale(2.5)" fill="none" stroke="#FFFFFF" stroke-width="1.7" '
+                f'stroke-linecap="round" stroke-linejoin="round"><path d="{I[g]}"/></g></svg>')
+# the dock's trash uses the icon theme: give it the VoidOS tile (empty and full look the same)
+for n in ('user-trash', 'user-trash-full'):
+    shutil.copy(f'{APPS}/trash.svg', f'{PLACES}/{n}.svg')
 print('icons generated in', ROOT)
