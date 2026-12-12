@@ -2,7 +2,7 @@
 # VoidOS Launchpad: all apps as a full-screen grid over the blurred wallpaper.
 # Start it again (dock icon, Super+A) to close it. Esc, a click on empty space or
 # launching an app closes it too. Typing anywhere searches.
-import locale, os, re, sys
+import locale, os, re, subprocess, sys
 import warnings
 warnings.filterwarnings('ignore', category=DeprecationWarning)
 import gi
@@ -204,11 +204,18 @@ class Launchpad(Gtk.ApplicationWindow):
             self.empty.hide()
 
     def launch(self, a):
+        # through kstart, so every app gets its own session scope: otherwise everything started
+        # from Launchpad stays in Launchpad's scope and the system monitor shows it all as Launchpad
+        aid = (a.get_id() or '')[:-8] if (a.get_id() or '').endswith('.desktop') else a.get_id()
         try:
-            ctx = Gdk.Display.get_default().get_app_launch_context()
-            a.launch([], ctx)
-        except Exception as e:
-            print('launch failed:', e, file=sys.stderr)
+            subprocess.Popen(['kstart', '--application', aid], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            try:
+                ctx = Gdk.Display.get_default().get_app_launch_context()
+                a.launch([], ctx)
+            except Exception as e:
+                print('launch failed:', e, file=sys.stderr)
         self.close_soon()
 
     def launch_first(self):
