@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Сменить тему
+Comment=Переключить тёмную и светлую тему VoidOS
+Exec=voidos-theme toggle
+Icon=/usr/share/voidos/icons/moon-o.svg
+Categories=Settings;

@@ -20,6 +20,11 @@ wobblywindowsEnabled=false
 [Effect-magiclamp]
 AnimationDuration=320
 
+[Effect-scale]
+Duration=220
+InScale=0.92
+OutScale=0.92
+
 [Effect-blur]
 BlurStrength=10
 NoiseStrength=2

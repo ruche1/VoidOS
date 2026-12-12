@@ -8,7 +8,7 @@ Theme=VoidOS
 widgetStyle=Breeze
 
 [plasmarc][Theme]
-name=default
+name=voidos
 
 [kcminputrc][Mouse]
 cursorTheme=breeze_cursors

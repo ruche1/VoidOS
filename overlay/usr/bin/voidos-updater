@@ -167,10 +167,8 @@ class Updater(Gtk.Window):
 
 
 if __name__ == '__main__':
-    Gtk.Settings.get_default().set_property('gtk-application-prefer-dark-theme', True)
-    prov = Gtk.CssProvider()
-    prov.load_from_data(CSS)
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
+    import voidtheme
+    theme = voidtheme.apply(CSS, Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
     w = Updater()
     w.connect('destroy', Gtk.main_quit)
     Gtk.main()

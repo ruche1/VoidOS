@@ -1,0 +1,70 @@
+#!/usr/bin/python3
+# VoidOS: check for a new version in the background and offer it with a notification.
+# Started at login (autostart). First check after 1 minute, then every 6 hours.
+import json, os, subprocess, sys, urllib.request
+import gi
+from gi.repository import Gio, GLib
+
+SHARE = '/usr/share/voidos'
+STATE = os.path.expanduser('~/.cache/voidos-update-notified')
+
+
+def vtuple(v):
+    return tuple(int(x) if x.isdigit() else 0 for x in v.replace('-', '.').split('.'))
+
+
+def live():
+    return os.path.exists('/etc/casper.conf') or 'boot=casper' in open('/proc/cmdline').read()
+
+
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+nid = 0
+
+
+def on_signal(_c, _s, _p, _i, name, params):
+    if name == 'ActionInvoked' and params[0] == nid and params[1] in ('open', 'default'):
+        subprocess.Popen(['voidos-updater'])
+
+
+bus.signal_subscribe('org.freedesktop.Notifications', 'org.freedesktop.Notifications', None,
+                     '/org/freedesktop/Notifications', None, Gio.DBusSignalFlags.NONE, on_signal)
+
+
+def notify(ver, notes):
+    global nid
+    body = notes or 'Доступна новая версия системы.'
+    r = bus.call_sync('org.freedesktop.Notifications', '/org/freedesktop/Notifications',
+                      'org.freedesktop.Notifications', 'Notify',
+                      GLib.Variant('(susssasa{sv}i)', ('VoidOS', 0, f'{SHARE}/logo.svg',
+                                   f'Доступна VoidOS {ver}', body,
+                                   ['open', 'Обновить', 'default', 'Открыть'],
+                                   {'desktop-entry': GLib.Variant('s', 'voidos-updater'),
+                                    'urgency': GLib.Variant('y', 1)}, 0)),
+                      GLib.VariantType('(u)'), Gio.DBusCallFlags.NONE, -1, None)
+    nid = r.unpack()[0]
+
+
+def check():
+    try:
+        url = open(f'{SHARE}/update-url').read().strip()
+        with urllib.request.urlopen(url, timeout=20) as r:
+            data = json.loads(r.read().decode())
+        cur = open(f'{SHARE}/version').read().strip()
+        new = data.get('version', '0')
+        if vtuple(new) > vtuple(cur):
+            seen = open(STATE).read().strip() if os.path.exists(STATE) else ''
+            # remind about the same version at most once per login session
+            if seen != f'{new} {os.getppid()}':
+                notify(new, data.get('notes', ''))
+                os.makedirs(os.path.dirname(STATE), exist_ok=True)
+                open(STATE, 'w').write(f'{new} {os.getppid()}')
+    except Exception as e:
+        print('update check failed:', e, file=sys.stderr)
+    return True
+
+
+if live() and '--force' not in sys.argv:
+    sys.exit(0)
+GLib.timeout_add_seconds(int(os.environ.get('VOIDOS_UPDATE_DELAY', 60)), lambda: check() and False)
+GLib.timeout_add_seconds(6 * 3600, check)
+GLib.MainLoop().run()
