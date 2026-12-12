@@ -9,7 +9,6 @@ python3 tools/gen-kde.py overlay
 find overlay -type d -exec chmod 755 {} +
 find overlay -type f -exec chmod 644 {} +
 chmod 755 overlay/usr/bin/* overlay/usr/libexec/voidos/*
-find overlay/etc/skel -name '*.desktop' -exec chmod 755 {} +
 VER=$(cat overlay/usr/share/voidos/version)
 NOTES="${1:-Обновление VoidOS $VER}"
 # 0.4+ lives on the Plasma base; old 0.3 (labwc) systems keep reading updates/latest.json

@@ -6,11 +6,35 @@ export XDG_SESSION_DESKTOP=KDE
 export KDE_FULL_SESSION=true
 export MOZ_ENABLE_WAYLAND=1
 export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share"
-# first login: apply the VoidOS look-and-feel package once
-if [ ! -f "$HOME/.config/voidos-lnf-applied" ]; then
+# first login: Russian home folders and desktop shortcuts
+# (kept out of /etc/skel: adduser hangs on non-ASCII names there)
+if [ ! -f "$HOME/.config/voidos-firstrun" ]; then
   mkdir -p "$HOME/.config"
-  touch "$HOME/.config/voidos-lnf-applied"
-  export VOIDOS_FIRST_LOGIN=1
+  if [ ! -f "$HOME/.config/user-dirs.dirs" ]; then
+    cat > "$HOME/.config/user-dirs.dirs" <<'EOD'
+XDG_DESKTOP_DIR="$HOME/Рабочий стол"
+XDG_DOWNLOAD_DIR="$HOME/Загрузки"
+XDG_TEMPLATES_DIR="$HOME/Шаблоны"
+XDG_PUBLICSHARE_DIR="$HOME/Общедоступные"
+XDG_DOCUMENTS_DIR="$HOME/Документы"
+XDG_MUSIC_DIR="$HOME/Музыка"
+XDG_PICTURES_DIR="$HOME/Изображения"
+XDG_VIDEOS_DIR="$HOME/Видео"
+EOD
+    echo ru_RU > "$HOME/.config/user-dirs.locale"
+  fi
+  . "$HOME/.config/user-dirs.dirs"
+  for d in "$XDG_DESKTOP_DIR" "$XDG_DOWNLOAD_DIR" "$XDG_TEMPLATES_DIR" "$XDG_PUBLICSHARE_DIR" \
+           "$XDG_DOCUMENTS_DIR" "$XDG_MUSIC_DIR" "$XDG_PICTURES_DIR" "$XDG_VIDEOS_DIR"; do
+    mkdir -p "$d"
+  done
+  for f in /usr/share/voidos/desktop/*.desktop; do
+    case "$f" in
+      *voidos-installer.desktop) [ -e /etc/casper.conf ] || grep -q boot=casper /proc/cmdline || continue ;;
+    esac
+    cp "$f" "$XDG_DESKTOP_DIR/" && chmod 755 "$XDG_DESKTOP_DIR/$(basename "$f")"
+  done
+  touch "$HOME/.config/voidos-firstrun"
 fi
 if command -v dbus-run-session >/dev/null && [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
   exec dbus-run-session startplasma-wayland

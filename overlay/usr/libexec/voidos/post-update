@@ -12,7 +12,7 @@ fi
 systemctl enable --now systemd-resolved 2>/dev/null
 # live components must not stay on an installed system
 if [ ! -e /etc/casper.conf ] && ! grep -q 'boot=casper' /proc/cmdline; then
-    rm -f /usr/share/applications/voidos-installer.desktop "/etc/skel/Рабочий стол/voidos-installer.desktop"
+    rm -f /usr/share/applications/voidos-installer.desktop /usr/share/voidos/desktop/voidos-installer.desktop
     for h in /home/*; do rm -f "$h/Рабочий стол/voidos-installer.desktop"; done
 fi
 update-alternatives --set default.plymouth /usr/share/plymouth/themes/voidos/voidos.plymouth >/dev/null 2>&1
