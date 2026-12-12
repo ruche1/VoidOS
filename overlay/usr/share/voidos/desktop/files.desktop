@@ -2,4 +2,4 @@
 Type=Application
 Name=Файлы
 Exec=dolphin %u
-Icon=system-file-manager
+Icon=/usr/share/voidos/apps/files.svg

@@ -1,0 +1,34 @@
+[Desktop Entry]
+Type=Application
+TryExec=konsole
+Exec=konsole
+Icon=/usr/share/voidos/apps/terminal.svg
+Categories=Qt;KDE;System;TerminalEmulator;
+Actions=NewWindow;NewTab;
+X-DocPath=konsole/index.html
+StartupNotify=true
+X-KDE-AuthorizeAction=shell_access
+StartupWMClass=konsole
+Keywords=terminal;console;script;run;execute;command;command-line;commandline;cli;bash;sh;shell;zsh;cmd;command prompt
+Keywords[ru]=terminal;console;script;run;execute;command;command-line;commandline;cli;bash;sh;shell;zsh;cmd;command prompt;терминал;консоль;сценарий;запустить;выполнить;команда;командная строка;оболочка
+
+Name=Терминал
+Name[ru]=Терминал
+
+GenericName=Командная строка
+GenericName[ru]=Командная строка
+
+Comment=Командная строка
+Comment[ru]=Командная строка
+
+[Desktop Action NewWindow]
+Name=Open a New Window
+Name[ru]=Открыть новое окно
+Icon=window-new
+Exec=konsole
+
+[Desktop Action NewTab]
+Name=Open a New Tab
+Name[ru]=Открыть новую вкладку
+Icon=tab-new
+Exec=konsole --new-tab

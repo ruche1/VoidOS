@@ -1,0 +1,20 @@
+[Desktop Entry]
+NoDisplay=true
+GenericName=Advanced Text Editor
+GenericName[ru]=Улучшенный текстовый редактор
+Name=Kate
+Name[ru]=Kate
+Comment=KDE Advanced Text Editor
+Comment[ru]=Улучшенный текстовый редактор от KDE
+MimeType=text/plain;inode/directory;
+Exec=kate -b %U
+StartupNotify=true
+X-KDE-HasTempFileOption=true
+Icon=kate
+X-DocPath=kate/index.html
+Type=Application
+InitialPreference=9
+Categories=Qt;KDE;Utility;TextEditor;Development;
+Keywords=text;txt;editor;programming;programmer;development;developer;code;
+Keywords[ru]=text;txt;editor;programming;programmer;development;developer;code;текст;редактор;программирование;программист;разработка;разработчик;код;
+StartupWMClass=kate

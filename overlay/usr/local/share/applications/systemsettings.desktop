@@ -1,0 +1,55 @@
+[Desktop Entry]
+NoDisplay=true
+Exec=systemsettings
+Icon=preferences-system
+Type=Application
+SingleMainWindow=true
+X-DocPath=systemsettings/index.html
+StartupNotify=true
+
+OnlyShowIn=KDE;
+Actions=kcm-lookandfeel;kcm-users;kcm-screenlocker;kcm-powerdevilprofilesconfig;kcm-kscreen;
+
+GenericName=System Settings
+GenericName[ru]=Параметры системы
+
+Name=System Settings
+Name[ru]=Параметры системы
+
+Comment=Configure the system’s behavior and appearance
+Comment[ru]=Параметры поведения системы и оформления
+X-DBUS-StartupType=Unique
+X-DBUS-ServiceName=org.kde.systemsettings
+Categories=Qt;KDE;Settings;
+Keywords=systemsettings
+Keywords[ru]=Параметры системы
+
+[Desktop Action kcm-lookandfeel]
+Name=Global Theme
+Name[ru]=Оформление рабочей среды
+Icon=preferences-desktop-theme-global
+Exec=systemsettings kcm_lookandfeel
+
+[Desktop Action kcm-users]
+Name=Users
+Name[ru]=Пользователи
+Icon=preferences-system-users
+Exec=systemsettings kcm_users
+
+[Desktop Action kcm-screenlocker]
+Name=Screen Locking
+Name[ru]=Блокировка экрана
+Icon=preferences-desktop-user-password
+Exec=systemsettings kcm_screenlocker
+
+[Desktop Action kcm-powerdevilprofilesconfig]
+Name=Power Management
+Name[ru]=Управление питанием
+Icon=preferences-system-power-management
+Exec=systemsettings kcm_powerdevilprofilesconfig
+
+[Desktop Action kcm-kscreen]
+Name=Display Configuration
+Name[ru]=Настройка экранов
+Icon=preferences-desktop-display-randr
+Exec=systemsettings kcm_kscreen

@@ -1,0 +1,18 @@
+[Desktop Entry]
+Name=Файлы
+Name[ru]=Файлы
+Exec=dolphin %u
+Icon=/usr/share/voidos/apps/files.svg
+Type=Application
+X-DocPath=dolphin/index.html
+Categories=Qt;KDE;System;FileTools;FileManager;
+GenericName=Файловый менеджер
+GenericName[ru]=Файловый менеджер
+Comment=Файловый менеджер
+Comment[ru]=Файловый менеджер
+MimeType=inode/directory;
+InitialPreference=10
+Keywords=files;file management;file browsing;samba;network shares;Explorer;Finder;
+Keywords[ru]=files;file management;file browsing;samba;network shares;Explorer;Finder;файлы,управление файлами,просмотр файлов,сетевые папки
+X-DBUS-ServiceName=org.kde.dolphin
+StartupWMClass=dolphin

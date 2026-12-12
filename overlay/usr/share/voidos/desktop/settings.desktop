@@ -2,4 +2,4 @@
 Type=Application
 Name=Настройки
 Exec=voidos-settings
-Icon=/usr/share/voidos/icons/gear-o.svg
+Icon=/usr/share/voidos/apps/settings.svg

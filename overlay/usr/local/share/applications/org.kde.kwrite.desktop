@@ -1,0 +1,18 @@
+[Desktop Entry]
+GenericName=Текстовый редактор
+GenericName[ru]=Текстовый редактор
+Name=Текст
+Name[ru]=Текст
+Comment=Текстовый редактор
+Comment[ru]=Текстовый редактор
+MimeType=text/plain;
+Exec=kwrite %U
+StartupNotify=true
+Icon=/usr/share/voidos/apps/text.svg
+X-DocPath=kwrite/index.html
+Type=Application
+InitialPreference=8
+Categories=Qt;KDE;Utility;TextEditor;
+Keywords=text;txt;editor;note;notepad;
+Keywords[ru]=text;txt;editor;note;notepad;текст;редактор;заметка;блокнот;
+StartupWMClass=kwrite

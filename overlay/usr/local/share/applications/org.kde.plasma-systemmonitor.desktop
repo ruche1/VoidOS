@@ -1,0 +1,17 @@
+[Desktop Entry]
+Name=Мониторинг
+Name[ru]=Мониторинг
+GenericName=Процессы и нагрузка
+GenericName[ru]=Процессы и нагрузка
+Comment=Процессы и нагрузка
+Comment[ru]=Процессы и нагрузка
+Exec=plasma-systemmonitor
+Icon=/usr/share/voidos/apps/monitor.svg
+Type=Application
+Categories=Qt;KDE;System;
+Keywords=task;manager;process;cpu;memory;
+Keywords[ru]=task;manager;process;cpu;memory;задача;управление;процесс,ЦП,память
+SingleMainWindow=true
+X-DBUS-StartupType=Unique
+X-DBUS-ServiceName=org.kde.plasma-systemmonitor
+X-KDE-Migrate-Shortcut=kded5,Show System Activity

@@ -1,4 +1,5 @@
-// VoidOS desktop layout: menu bar on top, floating dock at the bottom, wallpaper and desktop icons
+// VoidOS desktop layout (0.8): frosted menu bar on top, Liquid-Glass dock in the middle,
+// clock in a glass pill at the bottom right, wallpaper and desktop icons
 var allDesktops = desktops();
 for (var i = 0; i < allDesktops.length; i++) {
     var d = allDesktops[i];
@@ -13,22 +14,15 @@ for (var i = 0; i < allDesktops.length; i++) {
 
 var bar = new Panel("org.kde.panel");
 bar.location = "top";
-bar.height = 30;
-var menu = bar.addWidget("org.kde.plasma.kickoff");
-menu.currentConfigGroup = ["General"];
-menu.writeConfig("icon", "/usr/share/voidos/logo.svg");
+bar.height = 28;
+try { bar.floating = false; } catch (e) {}
+bar.addWidget("org.voidos.menu");
 bar.addWidget("org.kde.plasma.appmenu");
 bar.addWidget("org.kde.plasma.panelspacer");
 bar.addWidget("org.kde.plasma.systemtray");
 var themeBtn = bar.addWidget("org.kde.plasma.icon");
 themeBtn.currentConfigGroup = ["General"];
 themeBtn.writeConfig("url", "file:///usr/share/applications/voidos-theme-toggle.desktop");
-var clock = bar.addWidget("org.kde.plasma.digitalclock");
-clock.currentConfigGroup = ["Appearance"];
-clock.writeConfig("showDate", true);
-clock.writeConfig("dateDisplayFormat", "BesideTime");
-clock.writeConfig("dateFormat", "custom");
-clock.writeConfig("customDateFormat", "ddd, d MMM");
 
 var dock = new Panel("org.kde.panel");
 dock.location = "bottom";
@@ -55,3 +49,16 @@ tasks.writeConfig("indicateAudioStreams", true);
 tasks.writeConfig("iconSpacing", 2);
 dock.addWidget("org.kde.plasma.marginsseparator");
 try { dock.addWidget("org.kde.plasma.trash"); } catch (e) {}
+
+var clockPanel = new Panel("org.kde.panel");
+clockPanel.location = "bottom";
+clockPanel.height = 64;
+clockPanel.alignment = "right";
+clockPanel.lengthMode = "fit";
+try { clockPanel.floating = true; } catch (e) {}
+var clock = clockPanel.addWidget("org.kde.plasma.digitalclock");
+clock.currentConfigGroup = ["Appearance"];
+clock.writeConfig("showDate", true);
+clock.writeConfig("dateDisplayFormat", "BelowTime");
+clock.writeConfig("dateFormat", "custom");
+clock.writeConfig("customDateFormat", "ddd, d MMM");

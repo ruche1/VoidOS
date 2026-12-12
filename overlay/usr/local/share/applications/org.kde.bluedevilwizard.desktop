@@ -1,0 +1,16 @@
+[Desktop Entry]
+Name=Bluetooth
+Name[ru]=Bluetooth
+GenericName=Добавить устройство Bluetooth
+GenericName[ru]=Добавить устройство Bluetooth
+Comment=Добавить устройство Bluetooth
+Comment[ru]=Добавить устройство Bluetooth
+
+Type=Application
+Exec=bluedevil-wizard %U
+Icon=/usr/share/voidos/apps/bluetooth.svg
+Terminal=false
+OnlyShowIn=LXQt;
+Categories=Qt;KDE;X-Bluetooth;Network;System;
+X-DBUS-StartupType=Unique
+X-DBUS-ServiceName=org.kde.bluedevilwizard

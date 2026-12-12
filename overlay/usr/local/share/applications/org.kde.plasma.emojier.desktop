@@ -1,0 +1,16 @@
+[Desktop Entry]
+Exec=plasma-emojier
+Name=Эмодзи
+Name[ru]=Эмодзи
+GenericName=Выбор эмодзи
+GenericName[ru]=Выбор эмодзи
+Comment=Выбор эмодзи
+Comment[ru]=Выбор эмодзи
+OnlyShowIn=KDE;
+Type=Application
+Icon=/usr/share/voidos/apps/emoji.svg
+X-DBUS-StartupType=Unique
+Categories=Qt;KDE;Utility;
+Keywords=characters;unicode;punctuation;letters;emoji;emoticon;symbols;smiley face;
+Keywords[ru]=characters;unicode;punctuation;letters;emoji;emoticon;symbols;smiley face;символы;юникод;пунктуация;буквы;эмодзи;символы;смайлики
+SingleMainWindow=true

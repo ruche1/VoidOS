@@ -1,0 +1,66 @@
+[Desktop Entry]
+GenericName=Скриншоты и запись экрана
+GenericName[ru]=Скриншоты и запись экрана
+Name=Снимок экрана
+Name[ru]=Снимок экрана
+Comment=Скриншоты и запись экрана
+Comment[ru]=Скриншоты и запись экрана
+Categories=Qt;KDE;Utility;
+Keywords=snapshot;capture;print;screenshot;snipping;snipping tool;snip;
+Keywords[ru]=snapshot;capture;print;screenshot;snipping;snipping tool;snip;снимок;захват;печать;снимок экрана;скриншот;обрезка;инструмент обрезки;обрезать;
+Exec=/usr/bin/spectacle
+Icon=/usr/share/voidos/apps/screenshot.svg
+Type=Application
+StartupNotify=false
+Actions=FullScreenScreenShot;CurrentMonitorScreenShot;ActiveWindowScreenShot;RectangularRegionScreenShot;WindowUnderCursorScreenShot;RecordRegion;RecordScreen;RecordWindow;OpenWithoutScreenshot;
+DBusActivatable=true
+X-DBUS-StartupType=Unique
+X-DBUS-ServiceName=org.kde.Spectacle
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management,zkde_screencast_unstable_v1
+
+[Desktop Action FullScreenScreenShot]
+Name=Capture Entire Desktop
+Name[ru]=Сделать снимок всех экранов
+Exec=/usr/bin/spectacle -f
+
+[Desktop Action CurrentMonitorScreenShot]
+Name=Capture Current Monitor
+Name[ru]=Сделать снимок текущего экрана
+Exec=/usr/bin/spectacle -m
+
+
+[Desktop Action ActiveWindowScreenShot]
+Name=Capture Active Window
+Name[ru]=Сделать снимок активного окна
+Exec=/usr/bin/spectacle -a
+
+[Desktop Action RectangularRegionScreenShot]
+Name=Capture Rectangular Region
+Name[ru]=Сделать снимок прямоугольной области экрана
+Exec=/usr/bin/spectacle -r
+
+[Desktop Action WindowUnderCursorScreenShot]
+Name=Capture Window Under Cursor
+Name[ru]=Создать снимок окна под курсором мыши
+Exec=/usr/bin/spectacle -u
+
+[Desktop Action RecordRegion]
+Name=Start/Stop Region Recording
+Name[ru]=Запустить или остановить запись
+Exec=/usr/bin/spectacle -R region
+
+[Desktop Action RecordScreen]
+Name=Start/Stop Screen Recording
+Name[ru]=Запустить или остановить запись экрана
+Exec=/usr/bin/spectacle -R screen
+
+[Desktop Action RecordWindow]
+Name=Start/Stop Window Recording
+Name[ru]=Запустить или остановить запись окна
+Exec=/usr/bin/spectacle -R window
+
+[Desktop Action OpenWithoutScreenshot]
+Name=Launch without taking a screenshot
+Name[ru]=Запустить без создания снимка экрана
+Exec=/usr/bin/spectacle -l

@@ -2,6 +2,6 @@
 Name=Магазин
 Comment=Установка приложений из Flathub
 Exec=voidos-store
-Icon=/usr/share/voidos/icons/store-o.svg
+Icon=/usr/share/voidos/apps/store.svg
 Type=Application
 Categories=System;

@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{"Name": "VoidOS"}],
+        "Category": "Application Launchers",
+        "Description": "Меню VoidOS: об этой системе, настройки, магазин, выключение",
+        "Icon": "/usr/share/voidos/logo.svg",
+        "Id": "org.voidos.menu",
+        "License": "GPL",
+        "Name": "Меню VoidOS",
+        "Version": "0.8"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

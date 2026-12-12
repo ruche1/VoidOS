@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=Калькулятор
+Name[ru]=Калькулятор
+Exec=kcalc
+Icon=/usr/share/voidos/apps/calculator.svg
+X-DocPath=kcalc/index.html
+Comment=Калькулятор
+Comment[ru]=Калькулятор
+GenericName=Калькулятор
+GenericName[ru]=Калькулятор
+Type=Application
+StartupNotify=true
+Categories=Qt;KDE;Utility;Calculator;X-KDE-Utilities-Desktop;
+
