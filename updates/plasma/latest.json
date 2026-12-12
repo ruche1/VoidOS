@@ -1,6 +1,6 @@
 {
-  "version": "0.8.1",
-  "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.8.1.tar.gz",
-  "sha256": "e1cf25374925b44aaf82446580081213354e7616726ed0ff1b0e6bd746052565",
+  "version": "0.8.2",
+  "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.8.2.tar.gz",
+  "sha256": "21dcf0bb5c55beef26972e3ce136e7266958b61e0904ffc313b84e64427bf798",
   "notes": "Оптимизация: рабочий стол больше не грузит процессор в простое (раньше до 100% без 3D-ускорения), автоматический режим «Скорость» для VirtualBox, сжатая память zram, отключена фоновая индексация файлов. Discord, Chrome и Telegram работают напрямую через Wayland."
 }
