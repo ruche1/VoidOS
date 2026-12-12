@@ -1,6 +1,6 @@
 {
   "version": "0.4",
   "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.4.tar.gz",
-  "sha256": "ba4e6f7e2ea6aa448d0da7df0e518b4f513edddda94f76bce556053e30170a83",
-  "notes": "0.4: home folders are created at first login"
+  "sha256": "d137396527fea6d6ab401feee7894a454311c55a1492a0529eb23c460838f00d",
+  "notes": "0.5: light/dark switch in the top bar, update notifications, store and updater follow the theme"
 }
