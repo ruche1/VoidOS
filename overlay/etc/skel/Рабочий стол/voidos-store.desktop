@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=Магазин
-Comment=Установка приложений из Flathub
-Exec=voidos-store
-Icon=/usr/share/voidos/icons/store-o.svg
-Type=Application
-Categories=System;
