@@ -1,6 +1,6 @@
 {
   "version": "0.6",
   "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.6.tar.gz",
-  "sha256": "66deb885dccf13521c41d453a2015d3b71f49c522ecccb850ea9e08cc85318ac",
-  "notes": "Новое приложение «Настройки»: тема, обои (5 новых), сеть и Wi-Fi, звук, экран, клавиатура, дата и время, пароль, обновления, сведения о системе."
+  "sha256": "09aa35cd7185925208977098014d95840a4d08ac0dfccb9ff743ddf724d6cce4",
+  "notes": "Launchpad — все программы на одном экране (кнопка в доке или Super+A). Поиск Super+Пробел: программы, разделы настроек, калькулятор. Super+Enter — терминал."
 }
