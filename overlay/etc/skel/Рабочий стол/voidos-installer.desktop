@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=Установить VoidOS
-Comment=Установка VoidOS на диск
-Exec=voidos-installer
-Icon=/usr/share/voidos/icons/download-o.svg
-Type=Application
-Categories=System;
