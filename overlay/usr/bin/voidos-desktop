@@ -77,5 +77,44 @@ for (var i = 0; i < all.length; i++) {
   touch "$HOME/.config/voidos-migrated-1.0"
 fi
 
+if [ ! -f "$HOME/.config/voidos-migrated-1.1" ]; then
+  # 0.9.7: the Control Center joins the menu bar (tray | Пункт управления | clock); the theme
+  # button and the tray icons it replaces go away
+  qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+var HIDE = ["org.kde.plasma.networkmanagement", "org.kde.plasma.volume", "org.kde.plasma.bluetooth",
+            "org.kde.plasma.mediacontroller", "org.kde.plasma.notifications", "org.kde.plasma.brightness",
+            "org.kde.plasma.clipboard", "org.kde.plasma.manage-inputmethod", "org.kde.plasma.cameraindicator",
+            "org.kde.kscreen"];
+panels().forEach(function (p) {
+    if (p.location !== "top") return;
+    p.widgets().forEach(function (w) {
+        if (w.type === "org.kde.plasma.icon" || w.type === "org.kde.plasma.digitalclock"
+                || w.type === "org.voidos.controlcenter") w.remove();
+    });
+    // in Plasma 6 the tray widget carries its own containment config
+    p.widgets("org.kde.plasma.systemtray").forEach(function (t) {
+        t.currentConfigGroup = ["General"];
+        var hidden = t.readConfig("hiddenItems") || [];
+        if (typeof hidden === "string") hidden = hidden ? hidden.split(",") : [];
+        HIDE.forEach(function (id) { if (hidden.indexOf(id) < 0) hidden.push(id); });
+        t.writeConfig("hiddenItems", hidden);
+        var shown = t.readConfig("shownItems") || [];
+        if (typeof shown === "string") shown = shown ? shown.split(",") : [];
+        t.writeConfig("shownItems", shown.filter(function (id) { return HIDE.indexOf(id) < 0; }));
+        t.reloadConfig();
+    });
+    p.addWidget("org.voidos.controlcenter");
+    var c = p.addWidget("org.kde.plasma.digitalclock");
+    c.currentConfigGroup = ["Appearance"];
+    c.writeConfig("showDate", true);
+    c.writeConfig("dateDisplayFormat", "BesideTime");
+    c.writeConfig("dateFormat", "custom");
+    c.writeConfig("customDateFormat", "ddd d MMM");
+    c.writeConfig("autoFontAndSize", false);
+    c.writeConfig("fontSize", 10);
+});' >/dev/null 2>&1
+  touch "$HOME/.config/voidos-migrated-1.1"
+fi
+
 # 0.9.6: keep the transparent menu bar readable on whatever wallpaper is set (watches for changes)
 setsid voidos-menubar --watch >/dev/null 2>&1 &
