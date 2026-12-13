@@ -5,6 +5,7 @@ rm -f /etc/os-release
 printf 'PRETTY_NAME="VoidOS %s"\nNAME="VoidOS"\nVERSION_ID="%s"\nVERSION="%s"\nID=voidos\nID_LIKE="ubuntu debian"\nUBUNTU_CODENAME=resolute\n' "$VER" "$VER" "$VER" > /etc/os-release
 /usr/lib/x86_64-linux-gnu/glib-2.0/glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null
 gtk-update-icon-cache -f -q /usr/share/icons/VoidOS 2>/dev/null
+gtk-update-icon-cache -f -q /usr/share/icons/VoidOS-Light 2>/dev/null
 # DNS through systemd-resolved
 if [ -e /run/systemd/resolve/stub-resolv.conf ] && [ ! -L /etc/resolv.conf ]; then
     ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf

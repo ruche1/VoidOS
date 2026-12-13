@@ -1,7 +1,9 @@
 #!/bin/sh
 # voidos-desktop — keeps the VoidOS desktop in shape at every login:
 #   the top bar is a flush strip (Plasma sometimes creates it floating),
-#   and once: the new «Туманность» wallpaper replaces the old default «Космос».
+#   once (0.9): the «Туманность» wallpaper replaces the old default «Космос»;
+#   once (1.0): macOS-style menu bar (app name, clock at the top right, no clock pill at the
+#   bottom) and the «Шёлк» wallpaper instead of the old defaults.
 for i in $(seq 1 30); do
   qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'print("ok")' 2>/dev/null | grep -q ok && break
   sleep 2
@@ -24,4 +26,53 @@ desktops().forEach(function (d) {
     case "$cur" in ""|*cosmos.svg) kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image "$new" ;; esac
   fi
   touch "$HOME/.config/voidos-migrated-0.9"
+fi
+
+if [ ! -f "$HOME/.config/voidos-migrated-1.0" ]; then
+  qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+function addClock(p) {
+    var c = p.addWidget("org.kde.plasma.digitalclock");
+    c.currentConfigGroup = ["Appearance"];
+    c.writeConfig("showDate", true);
+    c.writeConfig("dateDisplayFormat", "BesideTime");
+    c.writeConfig("dateFormat", "custom");
+    c.writeConfig("customDateFormat", "ddd d MMM");
+    c.writeConfig("autoFontAndSize", false);
+    c.writeConfig("fontSize", 10);
+}
+var all = panels();
+for (var i = 0; i < all.length; i++) {
+    var p = all[i];
+    // the old clock pill: a bottom panel with a clock and no dock
+    if (p.location === "bottom" && p.widgets("org.kde.plasma.digitalclock").length > 0
+            && p.widgets("org.kde.plasma.icontasks").length === 0) {
+        p.remove();
+        continue;
+    }
+    if (p.location === "bottom" && p.widgets("org.kde.plasma.icontasks").length > 0) p.height = 60;
+    if (p.location !== "top") continue;
+    // rebuild the menu bar in the macOS order: menu, app name, app menus | tray, theme, clock
+    p.height = 26;
+    var ws = p.widgets();
+    for (var k = 0; k < ws.length; k++)
+        if (ws[k].type !== "org.voidos.menu") ws[k].remove();
+    if (p.widgets("org.voidos.menu").length === 0) p.addWidget("org.voidos.menu");
+    p.addWidget("org.voidos.apptitle");
+    p.addWidget("org.kde.plasma.appmenu");
+    p.addWidget("org.kde.plasma.panelspacer");
+    p.addWidget("org.kde.plasma.systemtray");
+    var t = p.addWidget("org.kde.plasma.icon");
+    t.currentConfigGroup = ["General"];
+    t.writeConfig("url", "file:///usr/share/applications/voidos-theme-toggle.desktop");
+    addClock(p);
+}' >/dev/null 2>&1
+  W=/usr/share/voidos/wallpapers
+  if [ -f "$W/Шёлк.jpg" ]; then
+    bgc=$(kreadconfig6 --file kdeglobals --group Colors:Window --key BackgroundNormal)
+    img="$W/Шёлк ночь.jpg"
+    [ -n "$bgc" ] && [ "$(echo "$bgc" | awk -F, '{print ($1+$2+$3 > 384)}')" = 1 ] && img="$W/Шёлк.jpg"
+    cur=$(grep -h '^Image=' "$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc" 2>/dev/null | tail -1)
+    case "$cur" in ""|*cosmos.svg|*Туманность.jpg) plasma-apply-wallpaperimage "$img" >/dev/null 2>&1 ;; esac
+  fi
+  touch "$HOME/.config/voidos-migrated-1.0"
 fi

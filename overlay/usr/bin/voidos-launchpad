@@ -1,64 +1,92 @@
 #!/usr/bin/python3
-# VoidOS Launchpad: all apps as a full-screen grid over the blurred wallpaper.
-# Start it again (dock icon, Super+A) to close it. Esc, a click on empty space or
-# launching an app closes it too. Typing anywhere searches.
-import locale, os, re, subprocess, sys
+# VoidOS «Приложения» (macOS Tahoe style): a frosted glass sheet in the middle of the screen
+# with search, category pills and all apps. Start it again (dock icon, Super+A) to close it;
+# Esc, a click outside the sheet or launching an app closes it too. Typing anywhere searches.
+import locale, math, os, re, subprocess, sys
 import warnings
 warnings.filterwarnings('ignore', category=DeprecationWarning)
 import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Gio, Pango
+try:
+    import voidtheme
+    LIGHT = voidtheme.is_light()
+except Exception:
+    LIGHT = False
 
 SHARE = '/usr/share/voidos'
 HIDE = {'voidos-launchpad.desktop', 'voidos-theme-toggle.desktop', 'org.kde.plasma.emojier.desktop',
         'kvantummanager.desktop', 'systemsettings.desktop', 'org.kde.kuserfeedback-console.desktop'}
+# category pills: name, freedesktop categories (first match wins, in this order)
+CATS = [('Общение', {'Chat', 'InstantMessaging', 'Email', 'VideoConference', 'Telephony', 'IRCClient'}),
+        ('Игры', {'Game'}),
+        ('Интернет', {'WebBrowser', 'Network', 'FileTransfer', 'P2P'}),
+        ('Творчество', {'Graphics', 'AudioVideo', 'Audio', 'Video', 'Photography', 'Music'}),
+        ('Работа', {'Office', 'Development', 'TextEditor', 'Education', 'Science', 'Finance'}),
+        ('Утилиты', set())]
 
-CSS = b"""
-* { font-family: Inter, sans-serif; }
-window.launchpad { background: transparent; }
-entry.search { background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.22);
-               border-radius: 12px; min-height: 36px; min-width: 300px; padding: 0 14px; box-shadow: none;
-               caret-color: #FF9A5C; font-size: 14px; }
-entry.search image { color: rgba(255,255,255,0.75); }
-button.app { background: none; border: none; box-shadow: none; border-radius: 18px; padding: 10px 6px; }
-button.app:hover, button.app:focus { background: rgba(255,255,255,0.12); }
-button.app.first { background: rgba(255,154,92,0.22); }
-button.app label { color: #FFFFFF; font-size: 13px; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
-.empty { color: rgba(255,255,255,0.8); font-size: 15px; }
-scrolledwindow, viewport, flowbox, flowboxchild { background: transparent; border: none; }
-flowboxchild { padding: 0; }
-flowboxchild:focus, flowboxchild:selected { background: none; }
-"""
+FG, SUB = ('#1C1C24', 'rgba(28,28,36,0.55)') if LIGHT else ('#F4F2FA', 'rgba(244,242,250,0.6)')
+CSS = f"""
+* {{ font-family: Inter, sans-serif; }}
+window.launchpad {{ background: transparent; }}
+.sheet entry.search {{ background: transparent; color: {FG}; border: none; box-shadow: none; min-height: 34px;
+                      font-size: 19px; font-weight: 600; caret-color: #FF9A5C; padding: 0 4px; }}
+.sheet entry.search image {{ color: {SUB}; }}
+button.pill {{ background: {'rgba(0,0,0,0.05)' if LIGHT else 'rgba(255,255,255,0.08)'}; border: none; box-shadow: none;
+              border-radius: 14px; min-height: 26px; padding: 0 14px; }}
+button.pill label {{ color: {FG}; font-size: 12.5px; font-weight: 600; }}
+button.pill:hover {{ background: {'rgba(0,0,0,0.10)' if LIGHT else 'rgba(255,255,255,0.14)'}; }}
+button.pill.on {{ background: {'rgba(255,255,255,0.95)' if LIGHT else 'rgba(255,255,255,0.22)'};
+                 box-shadow: 0 1px 3px rgba(0,0,0,0.12); }}
+button.app {{ background: none; border: none; box-shadow: none; border-radius: 14px; padding: 8px 4px; }}
+button.app:hover, button.app:focus {{ background: {'rgba(0,0,0,0.06)' if LIGHT else 'rgba(255,255,255,0.10)'}; }}
+button.app.first {{ background: rgba(255,154,92,0.22); }}
+button.app label {{ color: {FG}; font-size: 12px; }}
+.empty {{ color: {SUB}; font-size: 14px; }}
+scrolledwindow, viewport, flowbox, flowboxchild {{ background: transparent; border: none; }}
+flowboxchild {{ padding: 0; }}
+flowboxchild:focus, flowboxchild:selected {{ background: none; }}
+""".encode()
 
 
 def wallpaper_path():
     try:
         txt = open(os.path.expanduser('~/.config/plasma-org.kde.plasma.desktop-appletsrc')).read()
         m = re.findall(r'^Image=(?:file://)?(.+)$', txt, re.M)
-        if m and os.path.exists(m[-1]):
-            return m[-1]
+        if m:
+            from urllib.parse import unquote
+            p = unquote(m[-1])
+            if os.path.exists(p):
+                return p
     except OSError:
         pass
-    for p in (f'{SHARE}/wallpapers/Туманность.jpg', f'{SHARE}/wallpapers/cosmos.svg', f'{SHARE}/wallpaper.png'):
+    for p in (f'{SHARE}/wallpapers/Шёлк ночь.jpg', f'{SHARE}/wallpapers/cosmos.svg'):
         if os.path.exists(p):
             return p
     return None
 
 
 def blurred(path, w, h):
-    """Cheap, smooth blur: shrink the picture a lot, then scale it back up."""
+    """Frosted-glass backdrop: the wallpaper shrunk a lot and scaled back up (soft, cheap)."""
     try:
         src = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 640, -1, True)
         sw, sh_ = src.get_width(), src.get_height()
-        # cover the screen
         s = max(w / sw, h / sh_)
         cw, ch = int(w / s), int(h / s)
         src = src.new_subpixbuf((sw - cw) // 2, (sh_ - ch) // 2, cw, ch)
-        tiny = src.scale_simple(max(8, cw // 22), max(5, ch // 22), GdkPixbuf.InterpType.HYPER)
+        tiny = src.scale_simple(max(8, cw // 24), max(5, ch // 24), GdkPixbuf.InterpType.HYPER)
         mid = tiny.scale_simple(max(16, cw // 6), max(10, ch // 6), GdkPixbuf.InterpType.BILINEAR)
         return mid.scale_simple(w, h, GdkPixbuf.InterpType.BILINEAR)
     except Exception:
         return None
+
+
+def category(a):
+    cats = set(filter(None, (a.get_categories() or '').split(';'))) if hasattr(a, 'get_categories') else set()
+    for name, keys in CATS:
+        if cats & keys:
+            return name
+    return 'Утилиты'
 
 
 def apps():
@@ -73,71 +101,121 @@ def apps():
     return out
 
 
+def rounded(cr, x, y, w, h, r):
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
 class Launchpad(Gtk.ApplicationWindow):
+    R = 26
+
     def __init__(self, app):
-        super().__init__(application=app, title='Launchpad')
+        super().__init__(application=app, title='Приложения')
         self.get_style_context().add_class('launchpad')
         self.set_decorated(False)
         self.set_skip_taskbar_hint(True)
-        screen = self.get_screen()
-        vis = screen.get_rgba_visual()
+        vis = self.get_screen().get_rgba_visual()
         if vis:
             self.set_visual(vis)
         self.set_app_paintable(True)
         mon = Gdk.Display.get_default().get_monitor(0).get_geometry()
         self.W, self.H = mon.width, mon.height
-        self.bg = None
+        self.SW = int(min(1000, max(640, self.W * 0.64)))
+        self.SH = int(min(720, max(460, self.H * 0.70)))
         wp = wallpaper_path()
-        if wp:
-            self.bg = blurred(wp, self.W, self.H)
+        self.bg = blurred(wp, self.W, self.H) if wp else None
+        self.lift = 1.0
         self.connect('draw', self.draw_bg)
         self.connect('key-press-event', self.on_key)
         self.connect('button-press-event', lambda *_: self.close_soon())
 
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=48, margin_bottom=110)
-        self.root = root
-        self.add(root)
-        top = Gtk.Box(halign=Gtk.Align.CENTER)
-        self.search = Gtk.SearchEntry(placeholder_text='Поиск')
+        # the sheet: clicks inside it must not close the window
+        self.sheet = Gtk.EventBox(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.sheet.set_visible_window(False)
+        self.sheet.set_size_request(self.SW, self.SH)
+        self.sheet.connect('button-press-event', lambda *_: True)
+        self.sheet.get_style_context().add_class('sheet')
+        self.add(self.sheet)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=22)
+        self.sheet.add(box)
+
+        head = Gtk.Box(spacing=10)
+        try:
+            head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(
+                f'{SHARE}/apps/launchpad.svg', 26, 26)), False, False, 0)
+        except Exception:
+            pass
+        self.search = Gtk.SearchEntry(placeholder_text='Приложения')
         self.search.get_style_context().add_class('search')
         self.search.connect('search-changed', lambda *_: self.fill())
         self.search.connect('activate', lambda *_: self.launch_first())
-        top.pack_start(self.search, False, False, 0)
-        root.pack_start(top, False, False, 0)
+        head.pack_start(self.search, True, True, 0)
+        box.pack_start(head, False, False, 0)
+
+        self.all = apps()
+        self.cat = 'Все'
+        present = {category(a) for a in self.all}
+        pills = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
+        self.pills = {}
+        for name in ['Все'] + [n for n, _ in CATS if n in present]:
+            b = Gtk.Button(label=name)
+            b.get_style_context().add_class('pill')
+            b.connect('clicked', lambda _b, n=name: self.set_cat(n))
+            pills.pack_start(b, False, False, 0)
+            self.pills[name] = b
+        box.pack_start(pills, False, False, 4)
 
         sw = Gtk.ScrolledWindow()
         sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        cols = max(4, min(8, (self.W - 160) // 150))
+        cols = max(4, min(7, (self.SW - 44) // 124))
         self.grid = Gtk.FlowBox(max_children_per_line=cols, min_children_per_line=cols, homogeneous=True,
-                                selection_mode=Gtk.SelectionMode.NONE, row_spacing=18, column_spacing=10,
-                                valign=Gtk.Align.START, halign=Gtk.Align.CENTER)
-        self.grid.set_size_request(min(self.W - 120, cols * 150), -1)
+                                selection_mode=Gtk.SelectionMode.NONE, row_spacing=10, column_spacing=6,
+                                valign=Gtk.Align.START)
         sw.add(self.grid)
         self.empty = Gtk.Label(label='Ничего не найдено')
         self.empty.get_style_context().add_class('empty')
-        root.pack_start(self.empty, False, False, 0)
-        root.pack_start(sw, True, True, 0)
+        self.empty.set_no_show_all(True)
+        box.pack_start(self.empty, False, False, 0)
+        box.pack_start(sw, True, True, 0)
 
-        self.all = apps()
         self.first = None
-        self.fill()
+        self.set_cat('Все')
         self.set_opacity(0)
         self.set_default_size(self.W, self.H)
         self.show_all()
         GLib.idle_add(self.fullscreen)   # after the first frame (cage crashes otherwise)
-        self.empty.hide()
         self.search.grab_focus()
-        self.fade(0, 1, 180, spring=True)
+        self.fade(0, 1, 200, spring=True)
 
     # ---- drawing / animation
     def draw_bg(self, w, cr):
+        cr.set_source_rgba(0, 0, 0, 0.16 if LIGHT else 0.30)       # dim the desktop a little
+        cr.paint()
+        a = self.sheet.get_allocation()
+        x, y, sw, sh = a.x, a.y, a.width, a.height
+        # soft shadow
+        for i in range(10):
+            rounded(cr, x - i * 2, y - i * 2 + 10, sw + i * 4, sh + i * 4, self.R + i * 2)
+            cr.set_source_rgba(0, 0, 0, 0.035)
+            cr.fill()
+        # frosted glass: blurred wallpaper + milky tint, a bright rim
+        rounded(cr, x, y, sw, sh, self.R)
+        cr.save()
+        cr.clip()
         if self.bg:
             Gdk.cairo_set_source_pixbuf(cr, self.bg, 0, 0)
             cr.paint()
-            cr.set_source_rgba(0.04, 0.05, 0.12, 0.42)
-        else:
-            cr.set_source_rgba(0.04, 0.05, 0.12, 0.92)
+        cr.set_source_rgba(*((1, 1, 1, 0.62) if LIGHT else (0.10, 0.10, 0.15, 0.62)))
         cr.paint()
+        cr.restore()
+        rounded(cr, x + 0.5, y + 0.5, sw - 1, sh - 1, self.R)
+        cr.set_source_rgba(1, 1, 1, 0.75 if LIGHT else 0.16)
+        cr.set_line_width(1)
+        cr.stroke()
         return False
 
     def fade(self, a, b, ms, then=None, spring=False):
@@ -147,12 +225,12 @@ class Launchpad(Gtk.ApplicationWindow):
         def tick():
             state['i'] += 1
             p = min(1, state['i'] / steps)
-            t = 1 - (1 - p) ** 3            # ease-out
+            t = 1 - (1 - p) ** 3                     # ease-out
             self.set_opacity(a + (b - a) * t)
-            if spring:                       # the grid rises into place with a small overshoot
+            if spring:                                # the sheet rises into place with a small overshoot
                 k = 1.70158
                 e = 1 + (k + 1) * (p - 1) ** 3 + k * (p - 1) ** 2
-                self.root.set_margin_top(int(48 + 36 * (1 - e)))
+                self.sheet.set_margin_top(max(0, int(48 * (1 - e))))
             if state['i'] >= steps:
                 if then:
                     then()
@@ -168,20 +246,18 @@ class Launchpad(Gtk.ApplicationWindow):
     def item(self, a):
         b = Gtk.Button()
         b.get_style_context().add_class('app')
-        b.set_size_request(130, 120)
-        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        b.set_size_request(112, 104)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         icon = a.get_icon() or Gio.ThemedIcon.new('application-x-executable')
         im = Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DIALOG)
-        im.set_pixel_size(72)
+        im.set_pixel_size(60)
         v.pack_start(im, False, False, 0)
-        l = Gtk.Label(label=a.get_display_name(), ellipsize=Pango.EllipsizeMode.END, max_width_chars=14,
+        l = Gtk.Label(label=a.get_display_name(), ellipsize=Pango.EllipsizeMode.END, max_width_chars=13,
                       justify=Gtk.Justification.CENTER, wrap=True, lines=2)
         v.pack_start(l, False, False, 0)
         b.add(v)
         b.set_tooltip_text(a.get_description() or a.get_display_name())
         b.connect('clicked', lambda *_: self.launch(a))
-        # a click on a button must not reach the window (which closes Launchpad)
-        b.connect('button-press-event', lambda *_: False)
         return b
 
     def match(self, a, q):
@@ -191,11 +267,19 @@ class Launchpad(Gtk.ApplicationWindow):
                                      ' '.join(a.get_keywords()) if hasattr(a, 'get_keywords') else '']))
         return all(word in hay.lower() for word in q.split())
 
+    def set_cat(self, name):
+        self.cat = name
+        for n, b in self.pills.items():
+            ctx = b.get_style_context()
+            (ctx.add_class if n == name else ctx.remove_class)('on')
+        self.fill()
+
     def fill(self):
         for c in self.grid.get_children():
             self.grid.remove(c)
         q = self.search.get_text().strip().lower()
-        shown = [a for a in self.all if not q or self.match(a, q)]
+        shown = [a for a in self.all
+                 if (q and self.match(a, q)) or (not q and (self.cat == 'Все' or category(a) == self.cat))]
         self.first = shown[0] if shown else None
         for i, a in enumerate(shown):
             b = self.item(a)
@@ -203,14 +287,10 @@ class Launchpad(Gtk.ApplicationWindow):
                 b.get_style_context().add_class('first')
             self.grid.add(b)
         self.grid.show_all()
-        if q and not shown:
-            self.empty.show()
-        else:
-            self.empty.hide()
+        self.empty.set_visible(bool(q) and not shown)
 
     def launch(self, a):
-        # through kstart, so every app gets its own session scope: otherwise everything started
-        # from Launchpad stays in Launchpad's scope and the system monitor shows it all as Launchpad
+        # through kstart, so every app gets its own session scope (the system monitor shows it by name)
         aid = (a.get_id() or '')[:-8] if (a.get_id() or '').endswith('.desktop') else a.get_id()
         try:
             subprocess.Popen(['kstart', '--application', aid], start_new_session=True,

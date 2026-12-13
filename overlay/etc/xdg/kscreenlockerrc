@@ -2,7 +2,7 @@
 WallpaperPlugin=org.kde.image
 
 [Greeter][Wallpaper][org.kde.image][General]
-Image=file:///usr/share/voidos/wallpapers/Туманность.jpg
+Image=file:///usr/share/voidos/wallpapers/Шёлк%20ночь.jpg
 
 [Daemon]
 Autolock=false

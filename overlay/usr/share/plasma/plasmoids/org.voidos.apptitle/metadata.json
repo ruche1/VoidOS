@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{"Name": "VoidOS"}],
+        "Category": "Windows and Tasks",
+        "Description": "Название активной программы в верхней панели, как в macOS",
+        "Icon": "window",
+        "Id": "org.voidos.apptitle",
+        "License": "GPL",
+        "Name": "Название программы",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
