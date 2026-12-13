@@ -1,6 +1,6 @@
 {
-  "version": "0.8.3",
-  "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.8.3.tar.gz",
-  "sha256": "0b397c3f43ae3151b6c77091fce650858cb588503328a550e962aa568902208b",
-  "notes": "Программы, открытые из Launchpad, теперь видны в Мониторинге под своими именами (раньше всё считалось как Launchpad)."
+  "version": "0.9",
+  "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.9.tar.gz",
+  "sha256": "52ca6217168acbc8fa42d6ad5242e4206fba535ac32f1453831cb6f19747b999",
+  "notes": "Новый вид: обои «Туманность», «Пастель», «Лагуна», «Сумерки» и «Графит», стеклянные иконки в стиле Liquid Glass, блик на доке и часах, плавное появление Launchpad, более мягкие анимации окон. Верхняя панель снова ровная."
 }
