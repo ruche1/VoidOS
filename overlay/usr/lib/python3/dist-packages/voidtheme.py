@@ -7,8 +7,9 @@ import os, re
 
 # dark colour -> light colour
 LIGHT = {
-    '#0F1128': '#E6E7F0', '#14162E': '#F4F5FA', '#15172F': '#ECEDF4', '#181A36': '#F4F5FA',
-    '#1C1E40': '#FFFFFF', '#1E1B4A': '#ECEDF4', '#2B2463': '#E4E0FF',
+    # 0.9.8: soft cool mist instead of pure white
+    '#0F1128': '#DADBE4', '#14162E': '#E6E7EE', '#15172F': '#DFE0E8', '#181A36': '#E6E7EE',
+    '#1C1E40': '#F0F1F5', '#1E1B4A': '#DFE0E8', '#2B2463': '#DCD7F4',
     '#ECEAF6': '#14162E', '#CFCBE6': '#3A3858', '#A9A4C8': '#5A5878', '#8A85AD': '#6E6B8C',
     '#FF9A5C': '#F2803A', '#FFB07A': '#FF9A5C', '#FFD2B0': '#B4561C', '#FF8A7A': '#D94558',
     '#2A1406': '#2A1406',
@@ -20,9 +21,9 @@ def _map_rgba(m):
     if (r, g, b) == ('255', '255', '255'):          # light veils on dark -> dark veils on light
         return f'rgba(20,22,46,{float(a) * 0.9:.3f})'
     if (r, g, b) == ('0', '0', '0'):                # dark wells (inputs) -> white wells
-        return f'rgba(255,255,255,{min(1.0, 0.55 + float(a)):.2f})'
+        return f'rgba(255,255,255,{min(0.75, 0.38 + float(a)):.2f})'
     if (r, g, b) == ('20', '22', '46'):             # see-through window glass
-        return f'rgba(246,246,250,{a})'
+        return f'rgba(230,231,238,{a})'
     return m.group(0)
 
 
