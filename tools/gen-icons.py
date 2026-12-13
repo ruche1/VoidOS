@@ -117,18 +117,46 @@ TILES = {   # name: (glyph, top colour, bottom colour)
     'emoji': ('smile', '#FFE07A', '#FFB03A'), 'theme': ('moon', '#4A4870', '#14162E'),
     'trash': ('trash', '#9A97C0', '#5A5878'),
 }
+
+
+def mix(c1, c2, t):
+    a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
+    return '#' + ''.join(f'{round(x + (y - x) * t):02X}' for x, y in zip(a, b))
+
+
 for name, (g, top, bot) in TILES.items():
+    # Liquid-glass tile: deep gradient body, a light bloom in the upper left, a glossy cap,
+    # a bright rim that fades downwards, and a white glyph floating over a soft drop shadow
+    hi = mix(top, '#FFFFFF', 0.35)
     with open(f'{APPS}/{name}.svg', 'w') as f:
         f.write('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">'
-                f'<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/>'
+                '<defs>'
+                f'<linearGradient id="g" x1="0" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="{top}"/>'
                 f'<stop offset="1" stop-color="{bot}"/></linearGradient>'
-                '<linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/>'
-                '<stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs>'
-                # squircle-ish tile (radius 28 on a 112 tile), soft rim highlight
-                '<rect x="8" y="8" width="112" height="112" rx="28" fill="url(#g)"/>'
-                '<rect x="8" y="8" width="112" height="112" rx="28" fill="url(#h)"/>'
-                '<rect x="8.75" y="8.75" width="110.5" height="110.5" rx="27.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>'
-                f'<g transform="translate(34 34) scale(2.5)" fill="none" stroke="#FFFFFF" stroke-width="1.7" '
+                f'<radialGradient id="b" cx="0.28" cy="0.18" r="0.75"><stop offset="0" stop-color="{hi}" stop-opacity="0.95"/>'
+                f'<stop offset="1" stop-color="{hi}" stop-opacity="0"/></radialGradient>'
+                '<linearGradient id="cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.42"/>'
+                '<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>'
+                '<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.75"/>'
+                '<stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.12"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.30"/></linearGradient>'
+                '<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/>'
+                '<stop offset="1" stop-color="#FFFFFF" stop-opacity="0.82"/></linearGradient>'
+                '<linearGradient id="base" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000" stop-opacity="0"/>'
+                '<stop offset="1" stop-color="#000000" stop-opacity="0.22"/></linearGradient>'
+                '</defs>'
+                # soft contact shadow under the tile
+                '<rect x="10" y="14" width="108" height="108" rx="30" fill="#000000" fill-opacity="0.16"/>'
+                '<rect x="8" y="8" width="112" height="112" rx="30" fill="url(#g)"/>'
+                '<rect x="8" y="8" width="112" height="112" rx="30" fill="url(#b)"/>'
+                '<rect x="8" y="64" width="112" height="56" rx="30" fill="url(#base)"/>'
+                # glossy cap over the upper half
+                '<path d="M8 38 A30 30 0 0 1 38 8 H90 A30 30 0 0 1 120 38 V52 C 96 62, 32 62, 8 52 Z" fill="url(#cap)"/>'
+                '<rect x="9" y="9" width="110" height="110" rx="29" fill="none" stroke="url(#rim)" stroke-width="2"/>'
+                # glyph: drop shadow, then the glyph itself
+                f'<g transform="translate(34 37.5) scale(2.5)" fill="none" stroke="#000000" stroke-opacity="0.22" '
+                f'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="{I[g]}"/></g>'
+                f'<g transform="translate(34 34) scale(2.5)" fill="none" stroke="url(#gl)" stroke-width="1.9" '
                 f'stroke-linecap="round" stroke-linejoin="round"><path d="{I[g]}"/></g></svg>')
 # the dock's trash uses the icon theme: give it the VoidOS tile (empty and full look the same)
 for n in ('user-trash', 'user-trash-full'):

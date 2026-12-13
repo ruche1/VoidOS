@@ -9,6 +9,7 @@ python3 tools/gen-kde.py overlay
 python3 tools/gen-plasma.py overlay
 python3 tools/gen-gtk-light.py overlay
 python3 tools/gen-wallpapers.py overlay
+python3 tools/gen-liquid.py overlay || echo 'liquid wallpapers skipped'
 find overlay -type d -exec chmod 755 {} +
 find overlay -type f -exec chmod 644 {} +
 chmod 755 overlay/usr/bin/* overlay/usr/libexec/voidos/*

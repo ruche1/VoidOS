@@ -16,6 +16,7 @@ STYLE = '''<defs><style type="text/css" id="current-color-scheme">
 </style>
 <linearGradient id="sv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.28"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
 <linearGradient id="sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.28"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="1"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
 <radialGradient id="sc" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#000" stop-opacity="0.28"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
 </defs>'''
 
@@ -38,7 +39,7 @@ class Svg:
                               + STYLE + ''.join(self.parts) + '</svg>')
 
 
-def frame(svg, R, fill_op, border_op, margin, prefix='', mask=False, shadow=0, inset=None, highlight=True, rim='text'):
+def frame(svg, R, fill_op, border_op, margin, prefix='', mask=False, shadow=0, inset=None, highlight=True, rim='text', sheen=0):
     """9-slice rounded glass frame. R corner radius, margins = content padding."""
     p = prefix
     bg = f'class="ColorScheme-Background" fill="currentColor" fill-opacity="{fill_op}"'
@@ -54,9 +55,12 @@ def frame(svg, R, fill_op, border_op, margin, prefix='', mask=False, shadow=0, i
     ring = f'M0 {R} A{R} {R} 0 0 1 {R} 0 L{R} 1 A{R-1} {R-1} 0 0 0 1 {R} Z'
     rot = {'topleft': '', 'topright': f'translate({R},0) scale(-1,1)',
            'bottomleft': f'translate(0,{R}) scale(1,-1)', 'bottomright': f'translate({R},{R}) scale(-1,-1)'}
+    # sheen: Liquid-Glass light that fades down from the top edge (top corners + top edge)
+    sh = f'<path d="{corner}" fill="url(#sheen)" fill-opacity="{sheen}"/>' if sheen else ''
     for c, tr in rot.items():
-        svg.el(p + c, R, R, f'<g transform="{tr}"><path d="{corner}" {bg}/><path d="{ring}" {bd}/></g>')
-    svg.el(p + 'top', 1, R, f'<rect width="1" height="{R}" {bg}/><rect width="1" height="1" {bd}/><rect y="1" width="1" height="1" {hl}/>')
+        svg.el(p + c, R, R, f'<g transform="{tr}"><path d="{corner}" {bg}/>{sh if c.startswith("top") else ""}<path d="{ring}" {bd}/></g>')
+    top_sheen = f'<rect width="1" height="{R}" fill="url(#sheen)" fill-opacity="{sheen}"/>' if sheen else ''
+    svg.el(p + 'top', 1, R, f'<rect width="1" height="{R}" {bg}/>{top_sheen}<rect width="1" height="1" {bd}/><rect y="1" width="1" height="1" {hl}/>')
     svg.el(p + 'bottom', 1, R, f'<rect width="1" height="{R}" {bg}/><rect y="{R-1}" width="1" height="1" {bd}/>')
     svg.el(p + 'left', R, 1, f'<rect width="{R}" height="1" {bg}/><rect width="1" height="1" {bd}/>')
     svg.el(p + 'right', R, 1, f'<rect width="{R}" height="1" {bg}/><rect x="{R-1}" width="1" height="1" {bd}/>')
@@ -100,9 +104,9 @@ def build():
 
         def f(op):
             return 1.0 if kind == 'opaque' else (min(0.94, op + 0.32) if kind == 'solid' else op)
-        frame(s, R=18, fill_op=f(0.62), border_op=0.14, margin=4, shadow=14, inset=8)
+        frame(s, R=18, fill_op=f(0.62), border_op=0.14, margin=4, shadow=14, inset=8, sheen=0.08)
         frame(s, R=2, fill_op=f(0.30), border_op=0.0, margin=3, prefix='north-', highlight=False, inset=0)
-        frame(s, R=24, fill_op=f(0.42), border_op=0.26, margin=5, prefix='south-', shadow=18, inset=8, rim='white')
+        frame(s, R=24, fill_op=f(0.42), border_op=0.30, margin=5, prefix='south-', shadow=18, inset=8, rim='white', sheen=0.14)
         return s
     panels('solid').write(f'{T}/widgets/panel-background.svg')
     panels('glass').write(f'{T}/translucent/widgets/panel-background.svg')
@@ -111,7 +115,7 @@ def build():
     # popups: start menu, calendar, system tray
     for d, op in (('dialogs', 0.94), ('translucent/dialogs', 0.80), ('opaque/dialogs', 1.0)):
         s = Svg()
-        frame(s, R=16, fill_op=op, border_op=0.14, margin=12, shadow=18)
+        frame(s, R=16, fill_op=op, border_op=0.14, margin=12, shadow=18, sheen=0.06)
         s.write(f'{T}/{d}/background.svg')
     # tooltips
     for d, op in (('widgets', 0.96), ('translucent/widgets', 0.88)):
