@@ -76,3 +76,6 @@ for (var i = 0; i < all.length; i++) {
   fi
   touch "$HOME/.config/voidos-migrated-1.0"
 fi
+
+# 0.9.6: keep the transparent menu bar readable on whatever wallpaper is set (watches for changes)
+setsid voidos-menubar --watch >/dev/null 2>&1 &

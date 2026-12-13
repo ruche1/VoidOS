@@ -103,10 +103,12 @@ def build():
         s = Svg()
 
         def f(op):
-            return 1.0 if kind == 'opaque' else (min(0.94, op + 0.32) if kind == 'solid' else op)
-        frame(s, R=18, fill_op=f(0.62), border_op=0.14, margin=4, shadow=14, inset=8, sheen=0.08)
-        frame(s, R=2, fill_op=f(0.10), border_op=0.0, margin=2, prefix='north-', highlight=False, inset=0)
-        frame(s, R=24, fill_op=f(0.42), border_op=0.30, margin=5, prefix='south-', shadow=18, inset=8, rim='white', sheen=0.14)
+            # 0.9.6: much more see-through, like macOS; without blur only a little denser
+            return 1.0 if kind == 'opaque' else (min(0.9, op + 0.14) if kind == 'solid' else op)
+        frame(s, R=18, fill_op=f(0.48), border_op=0.16, margin=4, shadow=14, inset=8, sheen=0.10)
+        frame(s, R=2, fill_op=1.0 if kind == 'opaque' else (0.82 if kind == 'solid' else 0.0),   # solid: frosted backing, see voidos-menubar
+              border_op=0.0, margin=2, prefix='north-', highlight=False, inset=0)
+        frame(s, R=24, fill_op=f(0.24), border_op=0.34, margin=5, prefix='south-', shadow=18, inset=8, rim='white', sheen=0.18)
         return s
     panels('solid').write(f'{T}/widgets/panel-background.svg')
     panels('solid').write(f'{T}/solid/widgets/panel-background.svg')   # shown when a window touches the panel
@@ -114,12 +116,12 @@ def build():
     panels('opaque').write(f'{T}/opaque/widgets/panel-background.svg')
 
     # popups: start menu, calendar, system tray
-    for d, op in (('dialogs', 0.94), ('translucent/dialogs', 0.80), ('opaque/dialogs', 1.0)):
+    for d, op in (('dialogs', 0.76), ('translucent/dialogs', 0.58), ('opaque/dialogs', 1.0)):
         s = Svg()
-        frame(s, R=16, fill_op=op, border_op=0.14, margin=12, shadow=18, sheen=0.06)
+        frame(s, R=16, fill_op=op, border_op=0.16, margin=12, shadow=18, sheen=0.08)
         s.write(f'{T}/{d}/background.svg')
     # tooltips
-    for d, op in (('widgets', 0.96), ('translucent/widgets', 0.88)):
+    for d, op in (('widgets', 0.84), ('translucent/widgets', 0.72)):
         s = Svg()
         frame(s, R=10, fill_op=op, border_op=0.14, margin=8, shadow=10)
         s.write(f'{T}/{d}/tooltip.svg')
