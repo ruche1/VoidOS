@@ -116,5 +116,13 @@ panels().forEach(function (p) {
   touch "$HOME/.config/voidos-migrated-1.1"
 fi
 
+# 0.9.8: the light theme uses its own, more see-through Plasma glass
+bgc=$(kreadconfig6 --file kdeglobals --group Colors:Window --key BackgroundNormal)
+glass=voidos
+[ -n "$bgc" ] && [ "$(echo "$bgc" | awk -F, '{print ($1+$2+$3 > 384)}')" = 1 ] && glass=voidos-light
+if [ -d "/usr/share/plasma/desktoptheme/$glass" ] && [ "$(kreadconfig6 --file plasmarc --group Theme --key name)" != "$glass" ]; then
+  plasma-apply-desktoptheme "$glass" >/dev/null 2>&1
+fi
+
 # 0.9.6: keep the transparent menu bar readable on whatever wallpaper is set (watches for changes)
 setsid voidos-menubar --watch >/dev/null 2>&1 &
