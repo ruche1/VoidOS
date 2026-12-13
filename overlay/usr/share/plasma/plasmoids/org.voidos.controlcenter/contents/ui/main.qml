@@ -35,13 +35,13 @@ PlasmoidItem {
     readonly property color fg: Kirigami.Theme.textColor
     readonly property color fgDim: Qt.rgba(fg.r, fg.g, fg.b, 0.62)
     readonly property color accent: light ? "#F2803A" : "#FF9A5C"     // VoidOS orange, vivid in both themes
-    readonly property color tileColor: light ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(1, 1, 1, 0.08)
-    readonly property color tileHover: light ? Qt.rgba(1, 1, 1, 0.92) : Qt.rgba(1, 1, 1, 0.13)
-    readonly property color tileBorder: light ? Qt.rgba(0, 0, 0, 0.07) : Qt.rgba(1, 1, 1, 0.10)
+    readonly property color tileColor: light ? Qt.rgba(1, 1, 1, 0.42) : Qt.rgba(1, 1, 1, 0.08)
+    readonly property color tileHover: light ? Qt.rgba(1, 1, 1, 0.60) : Qt.rgba(1, 1, 1, 0.13)
+    readonly property color tileBorder: light ? Qt.rgba(1, 1, 1, 0.55) : Qt.rgba(1, 1, 1, 0.10)
     readonly property color rowHover: light ? Qt.rgba(0, 0, 0, 0.05) : Qt.rgba(1, 1, 1, 0.07)
     readonly property color offCircle: light ? Qt.rgba(0, 0, 0, 0.09) : Qt.rgba(1, 1, 1, 0.15)
     readonly property color track: light ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.14)
-    readonly property color fill: light ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.92)
+    readonly property color fill: light ? Qt.rgba(1, 1, 1, 0.92) : Qt.rgba(1, 1, 1, 0.92)
     readonly property color fillDim: light ? Qt.rgba(1, 1, 1, 0.55) : Qt.rgba(1, 1, 1, 0.35)
     readonly property color iconOnFill: "#6B6A78"
 
