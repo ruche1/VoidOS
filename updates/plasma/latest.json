@@ -1,6 +1,6 @@
 {
   "version": "0.8.3",
   "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.8.3.tar.gz",
-  "sha256": "7318f541e3309488ed6808d31c521d90d341977599781b112af70ddb58300471",
+  "sha256": "0b397c3f43ae3151b6c77091fce650858cb588503328a550e962aa568902208b",
   "notes": "Программы, открытые из Launchpad, теперь видны в Мониторинге под своими именами (раньше всё считалось как Launchpad)."
 }
