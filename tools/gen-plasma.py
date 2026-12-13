@@ -14,10 +14,10 @@ STYLE = '''<defs><style type="text/css" id="current-color-scheme">
 .ColorScheme-Background { color:#181A36; }
 .ColorScheme-Highlight { color:#FF9A5C; }
 </style>
-<linearGradient id="sv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.28"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
-<linearGradient id="sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.28"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+<linearGradient id="sv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.20"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+<linearGradient id="sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.20"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
 <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="1"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
-<radialGradient id="sc" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#000" stop-opacity="0.28"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<radialGradient id="sc" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#000" stop-opacity="0.20"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
 </defs>'''
 
 
@@ -95,7 +95,7 @@ def frame(svg, R, fill_op, border_op, margin, prefix='', mask=False, shadow=0, i
 
 def build():
     # panels: default look, plus edge-specific looks that Plasma picks by panel position:
-    #   north- = the top menu bar: a light frosted strip, no frame, no shadow (macOS style)
+    #   north- = the top menu bar: almost see-through, no frame, no shadow (macOS Tahoe style)
     #   south- = the dock and the clock: Liquid Glass, big radius, light rim
     #   glass: blur behind is available (translucent/), solid: no blur, e.g. without 3D (plain
     #   widgets/: more opaque, so text stays readable), opaque: no compositing at all
@@ -105,10 +105,11 @@ def build():
         def f(op):
             return 1.0 if kind == 'opaque' else (min(0.94, op + 0.32) if kind == 'solid' else op)
         frame(s, R=18, fill_op=f(0.62), border_op=0.14, margin=4, shadow=14, inset=8, sheen=0.08)
-        frame(s, R=2, fill_op=f(0.30), border_op=0.0, margin=3, prefix='north-', highlight=False, inset=0)
+        frame(s, R=2, fill_op=f(0.10), border_op=0.0, margin=2, prefix='north-', highlight=False, inset=0)
         frame(s, R=24, fill_op=f(0.42), border_op=0.30, margin=5, prefix='south-', shadow=18, inset=8, rim='white', sheen=0.14)
         return s
     panels('solid').write(f'{T}/widgets/panel-background.svg')
+    panels('solid').write(f'{T}/solid/widgets/panel-background.svg')   # shown when a window touches the panel
     panels('glass').write(f'{T}/translucent/widgets/panel-background.svg')
     panels('opaque').write(f'{T}/opaque/widgets/panel-background.svg')
 

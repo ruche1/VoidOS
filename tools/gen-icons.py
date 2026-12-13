@@ -80,6 +80,15 @@ for n, (c, g) in FOLDERS.items():
     with open(f'{PLACES}/{n}.svg', 'w') as f:
         f.write(folder(c[0], c[1], g))
 
+# VoidOS-Light: the same folders on top of Papirus-Light, whose tray and panel icons are dark,
+# so they stay visible on the light «Рассвет» theme
+LIGHT = os.path.join(ROOT, 'usr/share/icons/VoidOS-Light')
+os.makedirs(f'{LIGHT}/scalable/places', exist_ok=True)
+with open(f'{LIGHT}/index.theme', 'w') as f:
+    f.write('[Icon Theme]\nName=VoidOS Light\nComment=VoidOS icons (folders) on top of Papirus Light\n'
+            'Inherits=Papirus-Light,Adwaita,hicolor\nDirectories=scalable/places\n\n'
+            '[scalable/places]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=Places\n')
+
 
 def dot(name, color, r):
     with open(f'{OB}/{name}', 'w') as f:
@@ -161,4 +170,6 @@ for name, (g, top, bot) in TILES.items():
 # the dock's trash uses the icon theme: give it the VoidOS tile (empty and full look the same)
 for n in ('user-trash', 'user-trash-full'):
     shutil.copy(f'{APPS}/trash.svg', f'{PLACES}/{n}.svg')
+for n in os.listdir(PLACES):
+    shutil.copy(f'{PLACES}/{n}', f'{LIGHT}/scalable/places/{n}')
 print('icons generated in', ROOT)
