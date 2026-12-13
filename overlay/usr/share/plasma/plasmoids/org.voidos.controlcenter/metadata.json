@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{"Name": "VoidOS"}],
+        "Category": "System Information",
+        "Description": "Wi-Fi, Bluetooth, звук, экран, «Не беспокоить», тема и музыка в одной стеклянной панели",
+        "Icon": "preferences-system",
+        "Id": "org.voidos.controlcenter",
+        "License": "GPL",
+        "Name": "Пункт управления",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
