@@ -209,7 +209,7 @@ class Launchpad(Gtk.ApplicationWindow):
         if self.bg:
             Gdk.cairo_set_source_pixbuf(cr, self.bg, 0, 0)
             cr.paint()
-        cr.set_source_rgba(*((1, 1, 1, 0.62) if LIGHT else (0.10, 0.10, 0.15, 0.62)))
+        cr.set_source_rgba(*((1, 1, 1, 0.42) if LIGHT else (0.10, 0.10, 0.15, 0.44)))
         cr.paint()
         cr.restore()
         rounded(cr, x + 0.5, y + 0.5, sw - 1, sh - 1, self.R)
