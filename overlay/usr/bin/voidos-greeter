@@ -1,45 +1,60 @@
 #!/usr/bin/python3
-# VoidOS login screen: a greetd greeter (GTK3), runs fullscreen inside cage
-import os, json, socket, struct, pwd, time, subprocess
+# VoidOS login screen (0.9.9, macOS Tahoe style): a greetd greeter (GTK3), fullscreen inside cage.
+# The «Шёлк ночь» wallpaper (the boot splash shows it blurred, here it turns sharp), the date and
+# a big clock at the top, the avatar, name and a glass password field at the bottom, glass power
+# buttons. The glass is drawn from a blurred copy of the wallpaper, so it works without 3D.
+# A wrong password shakes the field; logging in fades to black into the desktop.
+import math, os, json, socket, struct, pwd, time, subprocess
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
+gi.require_version('PangoCairo', '1.0')
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Pango, PangoCairo
 
 SHARE = '/usr/share/voidos'
+WALLS = [f'{SHARE}/wallpapers/Шёлк ночь.jpg', f'{SHARE}/wallpaper.png']
 DAYS = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье']
 MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 SESSION = ['/usr/bin/voidos-session']
 
 CSS = b"""
-.pill { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); border-radius: 999px;
-        padding: 6px 14px; color: #ECEAF6; box-shadow: none; }
-.pill:hover { background: rgba(255,255,255,0.16); }
-.pill.armed { background: rgba(255,154,92,0.30); border-color: #FF9A5C; }
-
-* { font-family: Inter, sans-serif; color: #ECEAF6; }
-.clock { font-size: 104px; font-weight: 300; }
-.date { font-size: 18px; color: #CFCBE6; }
-.card { background: rgba(20,22,46,0.78); border: 1px solid rgba(255,255,255,0.10); border-radius: 22px; padding: 32px 32px 24px 32px; }
-.avatar { background: #2B2463; border: 3px solid #FF9A5C; border-radius: 48px; min-width: 90px; min-height: 90px; font-size: 40px; font-weight: 700; }
-.name { font-size: 22px; font-weight: 700; }
-entry { background: rgba(0,0,0,0.30); color: #ECEAF6; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; min-height: 44px; padding: 0 14px; font-size: 15px; caret-color: #FF9A5C; box-shadow: none; }
-entry:focus { border-color: #FF9A5C; }
-button.go { background: #FF9A5C; border: none; border-radius: 12px; min-width: 46px; min-height: 46px; padding: 0; box-shadow: none; }
+* { font-family: Inter, sans-serif; color: #FFFFFF; }
+.date { font-size: 21px; font-weight: 600; color: rgba(255,255,255,0.88); text-shadow: 0 1px 8px rgba(0,0,0,0.30); }
+.clock { font-size: 118px; font-weight: 700; letter-spacing: -2px; color: rgba(255,255,255,0.94);
+         text-shadow: 0 2px 18px rgba(0,0,0,0.28); }
+.name { font-size: 17px; font-weight: 700; text-shadow: 0 1px 6px rgba(0,0,0,0.35); }
+entry { background: transparent; border: none; box-shadow: none; color: #FFFFFF; caret-color: #FF9A5C;
+        font-size: 14px; min-height: 36px; padding: 0 4px 0 16px; }
+entry selection { background: rgba(255,154,92,0.45); }
+button.go { background: #FF9A5C; border: none; border-radius: 13px; min-width: 26px; min-height: 26px;
+            padding: 0; box-shadow: none; margin: 5px 6px 5px 0; }
 button.go:hover { background: #FFB07A; }
-button.round { background: rgba(255,255,255,0.10); border: none; border-radius: 22px; min-width: 44px; min-height: 44px; padding: 0; box-shadow: none; }
-button.round:hover { background: rgba(255,154,92,0.35); }
-button.user { background: none; border: none; box-shadow: none; padding: 4px; }
-.small { font-size: 12px; color: #CFCBE6; }
-.hint { font-size: 13px; color: #A9A4C8; }
-.error { font-size: 13px; color: #FF8A7A; }
-.brand { font-weight: 800; font-size: 14px; }
-.mini { background: rgba(255,255,255,0.10); border-radius: 24px; min-width: 48px; min-height: 48px; font-size: 18px; font-weight: 700; }
-.mini.sel { border: 2px solid #FF9A5C; }
+button.go label.arrow { color: #2A1406; font-size: 15px; font-weight: 800; }
+button.power { background: none; border: none; box-shadow: none; padding: 0; }
+button.power label { font-size: 12px; color: rgba(255,255,255,0.85); text-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+button.power.armed label { color: #FFB07A; font-weight: 700; }
+button.user { background: none; border: none; box-shadow: none; padding: 2px; }
+.hint { font-size: 12.5px; color: rgba(255,255,255,0.72); text-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+.error { font-size: 12.5px; color: #FFB4A8; font-weight: 600; text-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+.small { font-size: 12px; color: rgba(255,255,255,0.80); }
+.brand { font-weight: 800; font-size: 13px; color: rgba(255,255,255,0.70); }
 """
 
 
 def svg(path, size):
-    return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(path, size, size))
+    try:
+        return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(path, size, size))
+    except Exception:
+        return Gtk.Image()
+
+
+def rounded(cr, x, y, w, h, r):
+    r = min(r, w / 2, h / 2)
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
 
 
 class Greetd:
@@ -49,7 +64,8 @@ class Greetd:
     def call(self, msg):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(self.path)
-        s.sendall(struct.pack('=I', len(json.dumps(msg).encode())) + json.dumps(msg).encode())
+        data = json.dumps(msg).encode()
+        s.sendall(struct.pack('=I', len(data)) + data)
         n = struct.unpack('=I', self._read(s, 4))[0]
         r = json.loads(self._read(s, n))
         s.close()
@@ -74,110 +90,329 @@ def users():
     return out
 
 
+def display(u):
+    return (u.pw_gecos.split(',')[0] or u.pw_name) if u else 'Пользователь'
+
+
+class Avatar(Gtk.DrawingArea):
+    """A round avatar: the account picture if there is one, else the initial on a VoidOS gradient."""
+
+    def __init__(self, size):
+        super().__init__()
+        self.size = size
+        self.set_size_request(size, size)
+        self.user = None
+        self.pic = None
+        self.connect('draw', self.draw)
+
+    def set_user(self, u):
+        self.user = u
+        self.pic = None
+        if u:
+            for p in (f'/var/lib/AccountsService/icons/{u.pw_name}', os.path.join(u.pw_dir, '.face')):
+                try:
+                    self.pic = GdkPixbuf.Pixbuf.new_from_file_at_scale(p, self.size, self.size, False)
+                    break
+                except Exception:
+                    pass
+        self.queue_draw()
+
+    def draw(self, w, cr):
+        s = self.size
+        a = self.get_allocation()
+        x0, y0 = (a.width - s) / 2, (a.height - s) / 2
+        # soft shadow
+        cr.arc(x0 + s / 2, y0 + s / 2 + 3, s / 2 + 1, 0, 2 * math.pi)
+        cr.set_source_rgba(0, 0, 0, 0.22)
+        cr.fill()
+        cr.save()
+        cr.arc(x0 + s / 2, y0 + s / 2, s / 2, 0, 2 * math.pi)
+        cr.clip()
+        if self.pic:
+            Gdk.cairo_set_source_pixbuf(cr, self.pic, x0, y0)
+            cr.paint()
+        else:
+            import cairo
+            g = cairo.LinearGradient(x0, y0, x0 + s, y0 + s)
+            g.add_color_stop_rgb(0, 1.0, 0.60, 0.36)
+            g.add_color_stop_rgb(1, 0.56, 0.49, 1.0)
+            cr.set_source(g)
+            cr.paint()
+            gl = cairo.LinearGradient(0, y0, 0, y0 + s * 0.6)        # a little gloss at the top
+            gl.add_color_stop_rgba(0, 1, 1, 1, 0.30)
+            gl.add_color_stop_rgba(1, 1, 1, 1, 0)
+            cr.set_source(gl)
+            cr.paint()
+            layout = PangoCairo.create_layout(cr)
+            layout.set_text(display(self.user)[:1].upper(), -1)
+            layout.set_font_description(Pango.FontDescription(f'Inter Bold {int(s * 0.32)}px'))
+            tw, th = layout.get_pixel_size()
+            cr.move_to(x0 + (s - tw) / 2, y0 + (s - th) / 2)
+            cr.set_source_rgba(1, 1, 1, 0.96)
+            PangoCairo.show_layout(cr, layout)
+        cr.restore()
+        # glass ring (new_path: the text left a current point that would draw a line to the arc)
+        cr.new_path()
+        cr.arc(x0 + s / 2, y0 + s / 2, s / 2 - 0.75, 0, 2 * math.pi)
+        cr.set_line_width(1.5)
+        cr.set_source_rgba(1, 1, 1, 0.45)
+        cr.stroke()
+        return False
+
+
 class Greeter(Gtk.Window):
     def __init__(self):
         super().__init__()
         self.g = Greetd()
         self.users = users()
         self.user = self.users[0] if self.users else None
-        try:
-            self.wall = GdkPixbuf.Pixbuf.new_from_file(f'{SHARE}/wallpaper.png')
-        except Exception:
-            self.wall = None
+        self.wall = None
+        for p in WALLS:
+            try:
+                self.wall = GdkPixbuf.Pixbuf.new_from_file(p)
+                break
+            except Exception:
+                pass
+        self.size = (0, 0)
+        self.bg = self.blur = None
+        self.glass = []           # (widget, radius) drawn as frosted glass under the widget
+        self.veil = 1.0           # black cover: fades out at start, back in when logging in
+        self.busy = False
 
         ov = Gtk.Overlay()
         self.add(ov)
-        da = Gtk.DrawingArea()
-        da.connect('draw', self.draw_bg)
-        ov.add(da)
+        self.da = Gtk.DrawingArea()
+        self.da.connect('draw', self.draw_bg)
+        ov.add(self.da)
 
-        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, halign=Gtk.Align.CENTER, valign=Gtk.Align.START, margin_top=90)
-        ov.add_overlay(col)
-        self.clock = Gtk.Label()
-        self.clock.get_style_context().add_class('clock')
+        # ---- top: date and the big clock
+        top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, halign=Gtk.Align.CENTER,
+                      valign=Gtk.Align.START, margin_top=56)
+        ov.add_overlay(top)
         self.date = Gtk.Label()
         self.date.get_style_context().add_class('date')
-        col.pack_start(self.clock, False, False, 0)
-        col.pack_start(self.date, False, False, 4)
+        self.clock = Gtk.Label()
+        self.clock.get_style_context().add_class('clock')
+        top.pack_start(self.date, False, False, 0)
+        top.pack_start(self.clock, False, False, 0)
 
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_top=60)
-        card.get_style_context().add_class('card')
-        card.set_size_request(380, -1)
-        col.pack_start(card, False, False, 0)
-        self.avatar = Gtk.Label(halign=Gtk.Align.CENTER)
-        self.avatar.get_style_context().add_class('avatar')
-        card.pack_start(self.avatar, False, False, 0)
+        # ---- bottom: avatar, name, password
+        self.cluster = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, halign=Gtk.Align.CENTER,
+                               valign=Gtk.Align.END, margin_bottom=150)
+        ov.add_overlay(self.cluster)
+        self.avatar = Avatar(92)
+        self.cluster.pack_start(self.avatar, False, False, 0)
         self.name = Gtk.Label()
         self.name.get_style_context().add_class('name')
-        card.pack_start(self.name, False, False, 0)
-        row = Gtk.Box(spacing=8)
-        self.pw = Gtk.Entry(visibility=False, placeholder_text='Пароль', hexpand=True)
+        self.cluster.pack_start(self.name, False, False, 0)
+
+        self.field = Gtk.Box(halign=Gtk.Align.CENTER)
+        self.field.set_size_request(260, 36)
+        self.pw = Gtk.Entry(visibility=False, hexpand=True)
+        self.pw.set_invisible_char('●')
         self.pw.connect('activate', self.login)
-        row.pack_start(self.pw, True, True, 0)
-        go = Gtk.Button()
-        go.get_style_context().add_class('go')
-        go.add(svg(f'{SHARE}/icons/arrow-d.svg', 20))
-        go.connect('clicked', self.login)
-        row.pack_start(go, False, False, 0)
-        card.pack_start(row, False, False, 0)
-        self.msg = Gtk.Label(wrap=True, max_width_chars=40, justify=Gtk.Justification.CENTER)
-        card.pack_start(self.msg, False, False, 0)
+        self.pw.connect('changed', self.on_changed)
+        self.field.pack_start(self.pw, True, True, 0)
+        self.go = Gtk.Button()
+        self.go.get_style_context().add_class('go')
+        arrow = Gtk.Label(label='→')
+        arrow.get_style_context().add_class('arrow')
+        self.go.add(arrow)
+        arrow.show()                  # the button skips show_all() (no_show_all), its label must be shown
+        self.go.connect('clicked', self.login)
+        self.go.set_no_show_all(True)
+        self.field.pack_start(self.go, False, False, 0)
+        self.cluster.pack_start(self.field, False, False, 4)
+        self.glass.append((self.field, 18))
+
+        self.msg = Gtk.Label(wrap=True, max_width_chars=44, justify=Gtk.Justification.CENTER)
+        self.cluster.pack_start(self.msg, False, False, 0)
+        self.caps = Gtk.Label(label='Включён Caps Lock')
+        self.caps.get_style_context().add_class('hint')
+        self.caps.set_no_show_all(True)
+        self.cluster.pack_start(self.caps, False, False, 0)
 
         if len(self.users) > 1:
-            urow = Gtk.Box(spacing=14, halign=Gtk.Align.CENTER, margin_top=28)
-            col.pack_start(urow, False, False, 0)
-            self.minis = []
+            urow = Gtk.Box(spacing=16, halign=Gtk.Align.CENTER, margin_top=8)
+            self.cluster.pack_start(urow, False, False, 0)
             for u in self.users:
                 b = Gtk.Button()
                 b.get_style_context().add_class('user')
-                v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-                m = Gtk.Label(label=self.display(u)[:1].upper())
-                m.get_style_context().add_class('mini')
-                v.pack_start(m, False, False, 0)
-                l = Gtk.Label(label=self.display(u))
+                v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                a = Avatar(40)
+                a.set_user(u)
+                v.pack_start(a, False, False, 0)
+                l = Gtk.Label(label=display(u))
                 l.get_style_context().add_class('small')
                 v.pack_start(l, False, False, 0)
                 b.add(v)
                 b.connect('clicked', lambda _b, uu=u: self.select(uu))
-                self.minis.append((u, m))
                 urow.pack_start(b, False, False, 0)
 
-        bottom = Gtk.Box(spacing=10, valign=Gtk.Align.END, margin_start=28, margin_end=28, margin_bottom=26)
-        ov.add_overlay(bottom)
-        brand = Gtk.Box(spacing=10)
-        brand.pack_start(svg(f'{SHARE}/logo.svg', 22), False, False, 0)
+        # ---- the very bottom: brand on the left, power buttons in the middle
+        brand = Gtk.Box(spacing=8, halign=Gtk.Align.START, valign=Gtk.Align.END, margin_start=26, margin_bottom=24)
+        brand.pack_start(svg(f'{SHARE}/logo.svg', 18), False, False, 0)
         bl = Gtk.Label(label='VoidOS')
         bl.get_style_context().add_class('brand')
         brand.pack_start(bl, False, False, 0)
-        bottom.pack_start(brand, False, False, 0)
-        actions = [('Выключить', 'power', ['systemctl', 'poweroff']),
-                   ('Перезагрузить', 'reboot', ['systemctl', 'reboot'])]
-        # sleep is unreliable inside virtual machines (it froze VirtualBox), so offer it only on real hardware
+        ov.add_overlay(brand)
+
+        power = Gtk.Box(spacing=26, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=26)
+        ov.add_overlay(power)
+        actions = []
+        # sleep is unreliable inside virtual machines (it froze VirtualBox): real hardware only
         if subprocess.run(['systemd-detect-virt', '-q']).returncode != 0:
             actions.append(('Сон', 'moon', ['systemctl', 'suspend']))
-        for label, ic, cmd in reversed(actions):
+        actions += [('Перезагрузить', 'reboot', ['systemctl', 'reboot']),
+                    ('Выключить', 'power', ['systemctl', 'poweroff'])]
+        for label, ic, cmd in actions:
             b = Gtk.Button()
-            b.get_style_context().add_class('pill')
-            hb = Gtk.Box(spacing=8)
-            hb.pack_start(svg(f'{SHARE}/icons/{ic}-w.svg', 16), False, False, 0)
-            hb.pack_start(Gtk.Label(label=label), False, False, 0)
-            b.add(hb)
-            b.connect('clicked', self.confirm_power, label, cmd)
-            bottom.pack_end(b, False, False, 0)
+            b.get_style_context().add_class('power')
+            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            circle = Gtk.Box(halign=Gtk.Align.CENTER)
+            circle.set_size_request(42, 42)
+            img = svg(f'{SHARE}/icons/{ic}-w.svg', 18)
+            img.set_hexpand(True)
+            circle.pack_start(img, True, True, 0)
+            v.pack_start(circle, False, False, 0)
+            lbl = Gtk.Label(label=label)
+            v.pack_start(lbl, False, False, 0)
+            b.add(v)
+            b.connect('clicked', self.confirm_power, label, cmd, lbl)
+            power.pack_start(b, False, False, 0)
+            self.glass.append((circle, 21))
+
+        # the black cover on top of everything (lets clicks through)
+        self.cover = Gtk.DrawingArea()
+        self.cover.connect('draw', self.draw_cover)
+        ov.add_overlay(self.cover)
+        ov.set_overlay_pass_through(self.cover, True)
+
+        keymap = Gdk.Keymap.get_for_display(Gdk.Display.get_default())
+        keymap.connect('state-changed', lambda km: self.caps.set_visible(km.get_caps_lock_state()))
+        self.connect('key-press-event', self.on_key)
 
         self.select(self.user)
         self.tick()
         GLib.timeout_add_seconds(1, self.tick)
+        GLib.timeout_add(250, lambda: self.animate('veil', 1.0, 0.0, 700) and False)
 
-    def confirm_power(self, btn, label, cmd):
-        # first click arms the button, second click within 3 s runs it
+    # ---------------------------------------------------------------- animation
+    def animate(self, what, a, b, ms, then=None):
+        start = time.monotonic()
+
+        def step():
+            p = min(1.0, (time.monotonic() - start) * 1000 / ms)
+            e = 1 - (1 - p) ** 3
+            if what == 'veil':
+                self.veil = a + (b - a) * e
+                self.cover.queue_draw()
+            if p >= 1:
+                if then:
+                    then()
+                return False
+            return True
+        GLib.timeout_add(16, step)
+        return True
+
+    def shake(self):
+        start = time.monotonic()
+
+        def step():
+            t = time.monotonic() - start
+            if t > 0.5:
+                self.field.set_margin_start(0)
+                self.field.set_margin_end(0)
+                self.da.queue_draw()
+                return False
+            off = int(14 * math.sin(t * 40) * (1 - t / 0.5))
+            self.field.set_margin_start(max(0, 2 * off))
+            self.field.set_margin_end(max(0, -2 * off))
+            self.da.queue_draw()
+            return True
+        GLib.timeout_add(16, step)
+
+    # ---------------------------------------------------------------- drawing
+    def prepare(self, W, H):
+        if (W, H) == self.size or not self.wall:
+            return
+        self.size = (W, H)
+        s = max(W / self.wall.get_width(), H / self.wall.get_height())
+        pb = self.wall.scale_simple(int(self.wall.get_width() * s) + 1, int(self.wall.get_height() * s) + 1,
+                                    GdkPixbuf.InterpType.BILINEAR)
+        pb = pb.new_subpixbuf((pb.get_width() - W) // 2, (pb.get_height() - H) // 2, W, H)
+        tiny = pb.scale_simple(max(8, W // 28), max(6, H // 28), GdkPixbuf.InterpType.HYPER)
+        mid = tiny.scale_simple(max(16, W // 7), max(12, H // 7), GdkPixbuf.InterpType.BILINEAR)
+        blur = mid.scale_simple(W, H, GdkPixbuf.InterpType.BILINEAR)
+        self.bg = Gdk.cairo_surface_create_from_pixbuf(pb, 1, None)
+        self.blur = Gdk.cairo_surface_create_from_pixbuf(blur, 1, None)
+
+    def draw_bg(self, w, cr):
+        import cairo
+        W, H = w.get_allocated_width(), w.get_allocated_height()
+        self.prepare(W, H)
+        cr.set_source_rgb(0.04, 0.05, 0.11)
+        cr.paint()
+        if self.bg:
+            cr.set_source_surface(self.bg, 0, 0)
+            cr.paint()
+        # gentle shade at the top and bottom so the white text always reads
+        g = cairo.LinearGradient(0, 0, 0, H)
+        g.add_color_stop_rgba(0, 0, 0, 0, 0.28)
+        g.add_color_stop_rgba(0.35, 0, 0, 0, 0)
+        g.add_color_stop_rgba(0.62, 0, 0, 0, 0)
+        g.add_color_stop_rgba(1, 0, 0, 0, 0.38)
+        cr.set_source(g)
+        cr.paint()
+        # frosted glass under the field and the buttons
+        for widget, r in self.glass:
+            if not widget.get_mapped():
+                continue
+            pos = widget.translate_coordinates(w, 0, 0)
+            if not pos:
+                continue
+            x, y = pos
+            a = widget.get_allocation()
+            rounded(cr, x, y, a.width, a.height, r)
+            cr.save()
+            cr.clip_preserve()
+            if self.blur:
+                cr.set_source_surface(self.blur, 0, 0)
+                cr.paint()
+            cr.set_source_rgba(1, 1, 1, 0.16)
+            cr.fill_preserve()
+            cr.restore()
+            cr.set_line_width(1)
+            cr.set_source_rgba(1, 1, 1, 0.30)
+            cr.stroke()
+            # the field's placeholder, drawn here so it shows while the field has the focus
+            if widget is self.field and not self.pw.get_text():
+                layout = PangoCairo.create_layout(cr)
+                layout.set_text('Введите пароль', -1)
+                layout.set_font_description(Pango.FontDescription('Inter 14px'))
+                tw, th = layout.get_pixel_size()
+                cr.move_to(x + 20, y + (a.height - th) / 2)
+                cr.set_source_rgba(1, 1, 1, 0.55)
+                PangoCairo.show_layout(cr, layout)
+                cr.new_path()
+        return False
+
+    def draw_cover(self, w, cr):
+        if self.veil > 0.001:
+            cr.set_source_rgba(0.04, 0.05, 0.11, self.veil)
+            cr.paint()
+        return False
+
+    # ---------------------------------------------------------------- behaviour
+    def confirm_power(self, btn, label, cmd, lbl):
+        # first click arms the button, a second click within 3 s runs it
         if getattr(btn, 'armed', False):
             subprocess.Popen(cmd)
             return
         btn.armed = True
-        lbl = btn.get_child().get_children()[1]
         lbl.set_text(f'{label}?')
         btn.get_style_context().add_class('armed')
+
         def disarm():
             btn.armed = False
             lbl.set_text(label)
@@ -185,25 +420,14 @@ class Greeter(Gtk.Window):
             return False
         GLib.timeout_add_seconds(3, disarm)
 
-    @staticmethod
-    def display(u):
-        return (u.pw_gecos.split(',')[0] or u.pw_name) if u else 'Пользователь'
-
     def select(self, u):
         self.user = u
-        name = self.display(u)
-        self.avatar.set_text(name[:1].upper())
-        self.name.set_text(name)
-        self.show_hint()
-        for uu, m in getattr(self, 'minis', []):
-            ctx = m.get_style_context()
-            (ctx.add_class if uu == u else ctx.remove_class)('sel')
-        self.pw.set_text('')
-        self.pw.grab_focus()
-
-    def show_hint(self):
+        self.avatar.set_user(u)
+        self.name.set_text(display(u))
         live = os.path.exists('/run/casper') or 'boot=casper' in open('/proc/cmdline').read()
         self.set_msg('Live-режим: пароль не нужен, просто нажмите Enter' if live else '', 'hint')
+        self.pw.set_text('')
+        self.pw.grab_focus()
 
     def set_msg(self, text, cls):
         ctx = self.msg.get_style_context()
@@ -211,26 +435,38 @@ class Greeter(Gtk.Window):
             ctx.remove_class(c)
         ctx.add_class(cls)
         self.msg.set_text(text)
+        self.msg.set_visible(bool(text))
 
     def tick(self):
         t = time.localtime()
-        self.clock.set_text(f'{t.tm_hour:02d}:{t.tm_min:02d}')
+        self.clock.set_text(f'{t.tm_hour}:{t.tm_min:02d}')
         self.date.set_text(f'{DAYS[t.tm_wday]}, {t.tm_mday} {MONTHS[t.tm_mon - 1]}')
         return True
 
-    def draw_bg(self, w, cr):
-        W, H = w.get_allocated_width(), w.get_allocated_height()
-        cr.set_source_rgb(0.04, 0.055, 0.12)
-        cr.paint()
-        if self.wall:
-            s = max(W / self.wall.get_width(), H / self.wall.get_height())
-            pb = self.wall.scale_simple(int(self.wall.get_width() * s) + 1, int(self.wall.get_height() * s) + 1, GdkPixbuf.InterpType.BILINEAR)
-            Gdk.cairo_set_source_pixbuf(cr, pb, (W - pb.get_width()) / 2, (H - pb.get_height()) / 2)
-            cr.paint()
+    def on_changed(self, *_):
+        self.go.set_visible(bool(self.pw.get_text()))
+        if self.pw.get_text() and self.msg.get_style_context().has_class('error'):
+            self.set_msg('', 'hint')            # typing again clears «Неверный пароль»
+        self.da.queue_draw()
+
+    def on_key(self, w, ev):
+        if ev.keyval == Gdk.KEY_Escape:
+            self.pw.set_text('')
+            return True
+        if not self.pw.has_focus():
+            self.pw.grab_focus_without_selecting()
+        return False
 
     def login(self, *_):
-        if not self.user:
+        if not self.user or self.busy:
             return
+        self.busy = True
+        self.pw.set_sensitive(False)
+        self.set_msg('Вход…', 'hint')
+        GLib.timeout_add(60, self.do_login)      # let the screen show «Вход…» first
+
+    def do_login(self):
+        ok = False
         try:
             r = self.g.call({'type': 'create_session', 'username': self.user.pw_name})
             while r.get('type') == 'auth_message':
@@ -239,18 +475,26 @@ class Greeter(Gtk.Window):
                 r = self.g.call({'type': 'post_auth_message_response', 'response': resp})
             if r.get('type') == 'success':
                 r = self.g.call({'type': 'start_session', 'cmd': SESSION, 'env': []})
-                if r.get('type') == 'success':
-                    Gtk.main_quit()
-                    return
-            self.g.call({'type': 'cancel_session'})
-            self.set_msg('Неверный пароль. Попробуйте ещё раз.', 'error')
+                ok = r.get('type') == 'success'
+            if not ok:
+                self.g.call({'type': 'cancel_session'})
+                self.set_msg('Неверный пароль', 'error')
         except Exception as e:
             try:
                 self.g.call({'type': 'cancel_session'})
             except Exception:
                 pass
             self.set_msg(f'Ошибка входа: {e}', 'error')
+        if ok:
+            self.set_msg('', 'hint')
+            self.animate('veil', 0.0, 1.0, 350, Gtk.main_quit)     # fade into the desktop
+            return False
+        self.busy = False
+        self.pw.set_sensitive(True)
         self.pw.set_text('')
+        self.pw.grab_focus()
+        self.shake()
+        return False
 
 
 if __name__ == '__main__':
@@ -263,4 +507,5 @@ if __name__ == '__main__':
     # cage already makes the window fill the screen; calling fullscreen() before the first
     # frame crashes cage 0.2.1 / wlroots 0.19 (surface not initialized)
     w.show_all()
+    w.msg.set_visible(bool(w.msg.get_text()))
     Gtk.main()

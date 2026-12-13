@@ -1,31 +1,44 @@
-Window.SetBackgroundTopColor(0.027, 0.039, 0.090);
-Window.SetBackgroundBottomColor(0.027, 0.039, 0.090);
+// VoidOS boot splash (0.9.9): the «Шёлк ночь» wallpaper, frosted and dimmed (it turns sharp on
+// the login screen), the logo fading in over a softly pulsing warm-violet halo, and a thin glass
+// progress bar. Esc shows the boot messages.
 W = Window.GetWidth();
 H = Window.GetHeight();
+Window.SetBackgroundTopColor(0.04, 0.05, 0.11);
+Window.SetBackgroundBottomColor(0.04, 0.05, 0.11);
+
+bg.image = Image("background.png");
+bg.sprite = Sprite(bg.image.Scale(W, H));
+bg.sprite.SetPosition(0, 0, -10);
+
+S = 150;                                   // logo size
+if (H < 700) S = 120;
+CY = H / 2 - 40;                           // logo centre
+
+glow.image = Image("glow.png");
+G = Math.Int(S * 2.6);
+glow.sprite = Sprite(glow.image.Scale(G, G));
+glow.sprite.SetPosition(W / 2 - G / 2, CY - G / 2, 1);
+glow.sprite.SetOpacity(0);
 
 logo.image = Image("logo.png");
-logo.sprite = Sprite(logo.image);
-logo.sprite.SetPosition(W / 2 - logo.image.GetWidth() / 2, H / 2 - 230, 1);
+logo.sprite = Sprite(logo.image.Scale(S, S));
+logo.sprite.SetPosition(W / 2 - S / 2, CY - S / 2, 2);
+logo.sprite.SetOpacity(0);
 
-word.image = Image("wordmark.png");
-word.sprite = Sprite(word.image);
-word.sprite.SetPosition(W / 2 - word.image.GetWidth() / 2, H / 2 - 10, 1);
-
+BW = 220;
 track.image = Image("track.png");
 track.sprite = Sprite(track.image);
-track.sprite.SetPosition(W / 2 - 140, H / 2 + 90, 1);
+track.sprite.SetPosition(W / 2 - BW / 2, CY + S / 2 + 70, 2);
+track.sprite.SetOpacity(0);
 
 bar.image = Image("bar.png");
 bar.sprite = Sprite();
-bar.sprite.SetPosition(W / 2 - 140, H / 2 + 90, 2);
-
-status.image = Image("status.png");
-status.sprite = Sprite(status.image);
-status.sprite.SetPosition(W / 2 - status.image.GetWidth() / 2, H / 2 + 112, 1);
+bar.sprite.SetPosition(W / 2 - BW / 2, CY + S / 2 + 70, 3);
 
 hint.image = Image("hint.png");
 hint.sprite = Sprite(hint.image);
-hint.sprite.SetPosition(W / 2 - hint.image.GetWidth() / 2, H - 60, 1);
+hint.sprite.SetPosition(W / 2 - hint.image.GetWidth() / 2, H - 56, 2);
+hint.sprite.SetOpacity(0);
 
 real = 0;
 shown = 0;
@@ -36,27 +49,26 @@ fun progress_cb(duration, progress) {
 }
 Plymouth.SetBootProgressFunction(progress_cb);
 
-fun repaint(op) {
-  Window.SetBackgroundTopColor(0.027, 0.039, 0.090);
-  Window.SetBackgroundBottomColor(0.027, 0.039, 0.090);
-  logo.sprite.SetOpacity(op);
-  word.sprite.SetOpacity(op);
-  track.sprite.SetOpacity(op);
-  status.sprite.SetOpacity(op);
-  hint.sprite.SetOpacity(op);
-}
-
 fun refresh_cb() {
   global.ticks = global.ticks + 1;
-  if (global.ticks % 40 == 0) repaint(1);
-  if (global.ticks % 40 == 20) repaint(0.999);
-  target = global.ticks / 1500;
+  t = global.ticks;
+  // fade in over the first second (50 frames per second)
+  f = t / 50;
+  if (f > 1) f = 1;
+  logo.sprite.SetOpacity(f);
+  track.sprite.SetOpacity(f);
+  hint.sprite.SetOpacity(f * 0.55);
+  // the halo breathes
+  glow.sprite.SetOpacity(f * (0.55 + 0.35 * (0.5 + 0.5 * Math.Sin(t * 0.05))));
+  // progress: the real one, or a slow creep when systemd does not report it
+  target = t / 1500;
   if (global.real > target) target = global.real;
   if (target > 0.97) target = 0.97;
-  if (target > global.shown) global.shown = global.shown + (target - global.shown) * 0.1;
-  w = Math.Int(280 * global.shown);
-  if (w < 2) w = 2;
-  bar.sprite.SetImage(bar.image.Scale(w, 4));
+  if (target > global.shown) global.shown = global.shown + (target - global.shown) * 0.08;
+  w = Math.Int(BW * global.shown);
+  if (w < 6) w = 6;
+  bar.sprite.SetImage(bar.image.Scale(w, 6));
+  bar.sprite.SetOpacity(f);
 }
 Plymouth.SetRefreshFunction(refresh_cb);
 
