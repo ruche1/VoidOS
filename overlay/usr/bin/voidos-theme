@@ -10,9 +10,9 @@ if [ "$mode" = toggle ]; then
   [ "$cur" = light ] && mode=dark || mode=light
 fi
 if [ "$mode" = light ]; then
-  scheme=VoidOSLight; deco=VoidOSLight; gtk=VoidOS-Light; icons=VoidOS-Light; pref=prefer-light; dark=false
+  scheme=VoidOSLight; deco=VoidOSLight; gtk=VoidOS-Light; icons=VoidOS-Light; pref=prefer-light; dark=false; glass=voidos-light
 else
-  scheme=VoidOSDark; deco=VoidOS; gtk=VoidOS; icons=VoidOS; pref=prefer-dark; dark=true
+  scheme=VoidOSDark; deco=VoidOS; gtk=VoidOS; icons=VoidOS; pref=prefer-dark; dark=true; glass=voidos
 fi
 # plasma-apply-colorscheme skips a scheme it believes is already active, and with the key
 # missing it believes VoidOSDark (the system default) is; so name the other one first
@@ -20,6 +20,8 @@ if [ "$scheme" = VoidOSDark ]; then other=VoidOSLight; else other=VoidOSDark; fi
 kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$other"
 plasma-apply-colorscheme "$scheme" >/dev/null 2>&1
 kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$scheme"
+# Plasma glass: the light theme has its own, more see-through variant (0.9.8)
+[ -d "/usr/share/plasma/desktoptheme/$glass" ] && plasma-apply-desktoptheme "$glass" >/dev/null 2>&1
 kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme "__aurorae__svg__$deco"
 qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || dbus-send --session --type=signal /KWin org.kde.KWin.reloadConfig
 voidos-gset org.gnome.desktop.interface color-scheme "$pref" 2>/dev/null

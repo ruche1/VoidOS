@@ -10,9 +10,10 @@ SCHEMES = {
  'VoidOSDark': dict(name='VoidOS Космос', win='#181A36', view='#14162E', alt='#1A1C38', button='#26284A', header='#1C1E40',
                     fg='#ECEAF6', inactive='#A9A4C8', accent='#FF9A5C', accent_fg='#2A1406', link='#8E7CFF', neg='#FF6F7D',
                     neutral='#FFC15C', pos='#5CE1C5', tooltip='#1C1E40', complementary='#0A0E1F'),
- 'VoidOSLight': dict(name='VoidOS Рассвет', win='#F4F5FA', view='#FFFFFF', alt='#F7F7FB', button='#FFFFFF', header='#ECEDF4',
+ # 0.9.8: a soft cool mist instead of pure white, easier on the eyes
+ 'VoidOSLight': dict(name='VoidOS Рассвет', win='#E6E7EE', view='#EEEFF4', alt='#E9EAF0', button='#F1F2F6', header='#DFE0E8',
                      fg='#14162E', inactive='#5A5878', accent='#F2803A', accent_fg='#FFFFFF', link='#6E5CE6', neg='#D94558',
-                     neutral='#C98A1A', pos='#2FA88E', tooltip='#FFFFFF', complementary='#1C1E40'),
+                     neutral='#C98A1A', pos='#2FA88E', tooltip='#EEEFF4', complementary='#1C1E40'),
 }
 
 for key, c in SCHEMES.items():
