@@ -1,6 +1,6 @@
 {
   "version": "0.9.8",
   "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.9.8.tar.gz",
-  "sha256": "8fd046fbba605aed231c7baefffe90e6953a0c0c2944a85487a684a7fbf4b6b8",
+  "sha256": "1ea346b7d98630e72f2579fddd9162ebd0b8e5700c09b27a88963803270abcf5",
   "notes": "Светлая тема стала мягче: вместо ярко-белого — спокойный серо-голубой «туман», окна, меню, пункт управления, док и всплывающие панели Plasma стали прозрачнее. Всплывающие окна Plasma теперь полупрозрачные и без 3D-ускорения (раньше они были глухими)."
 }
