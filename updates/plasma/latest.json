@@ -1,6 +1,6 @@
 {
   "version": "0.9",
   "tarball": "https://raw.githubusercontent.com/ruche1/VoidOS/main/updates/plasma/voidos-0.9.tar.gz",
-  "sha256": "4935c6f544aa6f8169e8b5bb1e3698187bd045121dc05540da35e450f640f411",
+  "sha256": "27ee281a4bb78f1019b127b1fbd0b31ecf9df38a1fcd99f71905ce93f6359337",
   "notes": "Новый вид: обои «Туманность», «Пастель», «Лагуна», «Сумерки» и «Графит», стеклянные иконки в стиле Liquid Glass, блик на доке и часах, плавное появление Launchpad, более мягкие анимации окон. Верхняя панель снова ровная."
 }
