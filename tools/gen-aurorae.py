@@ -7,7 +7,7 @@ ROOT = sys.argv[1] if len(sys.argv) > 1 else 'overlay'
 # name: active title, inactive title, active border, inactive border, text, inactive text, sleeping button, glyph
 THEMES = {
     'VoidOS':      ('#1C1E40', '#15172F', '#34325E', '#24233F', '236,234,246', '138,133,173', '#4A4870', '#2A1406'),
-    'VoidOSLight': ('#ECEDF4', '#F4F5FA', '#D2D3E0', '#E0E1EA', '20,22,46', '120,118,150', '#C9C8D8', '#3A1A08'),
+    'VoidOSLight': ('#DFE0E8', '#E6E7EE', '#C9CAD6', '#D6D7E0', '20,22,46', '120,118,150', '#C2C1D2', '#3A1A08'),
 }
 R, T = 12, 36   # corner radius, title height
 

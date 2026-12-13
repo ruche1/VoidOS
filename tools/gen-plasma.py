@@ -7,7 +7,7 @@ works for both the dark and the light theme. Missing elements fall back to Breez
 import json, os, sys
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else 'overlay'
-T = os.path.join(ROOT, 'usr/share/plasma/desktoptheme/voidos')
+BASE = os.path.join(ROOT, 'usr/share/plasma/desktoptheme')
 
 STYLE = '''<defs><style type="text/css" id="current-color-scheme">
 .ColorScheme-Text { color:#ECEAF6; }
@@ -93,7 +93,9 @@ def frame(svg, R, fill_op, border_op, margin, prefix='', mask=False, shadow=0, i
             svg.el(f'{p}shadow-hint-{side}-margin', w, h)
 
 
-def build():
+def build(T, k=1.0, theme_id='voidos', theme_name='VoidOS'):
+    """k scales the glass opacity: 1.0 for the dark theme, lower for the light one (0.9.8:
+    the light theme is a soft, more see-through mist instead of bright white plates)."""
     # panels: default look, plus edge-specific looks that Plasma picks by panel position:
     #   north- = the top menu bar: almost see-through, no frame, no shadow (macOS Tahoe style)
     #   south- = the dock and the clock: Liquid Glass, big radius, light rim
@@ -105,10 +107,10 @@ def build():
         def f(op):
             # 0.9.6: much more see-through, like macOS; without blur only a little denser
             return 1.0 if kind == 'opaque' else (min(0.9, op + 0.14) if kind == 'solid' else op)
-        frame(s, R=18, fill_op=f(0.48), border_op=0.16, margin=4, shadow=14, inset=8, sheen=0.10)
-        frame(s, R=2, fill_op=1.0 if kind == 'opaque' else (0.82 if kind == 'solid' else 0.0),   # solid: frosted backing, see voidos-menubar
+        frame(s, R=18, fill_op=f(0.48 * k), border_op=0.16, margin=4, shadow=14, inset=8, sheen=0.10)
+        frame(s, R=2, fill_op=1.0 if kind == 'opaque' else ((0.82 if k == 1.0 else 0.66) if kind == 'solid' else 0.0),   # solid: frosted backing, see voidos-menubar
               border_op=0.0, margin=2, prefix='north-', highlight=False, inset=0)
-        frame(s, R=24, fill_op=f(0.24), border_op=0.34, margin=5, prefix='south-', shadow=18, inset=8, rim='white', sheen=0.18)
+        frame(s, R=24, fill_op=f(0.24 * k), border_op=0.34, margin=5, prefix='south-', shadow=18, inset=8, rim='white', sheen=0.18)
         return s
     panels('solid').write(f'{T}/widgets/panel-background.svg')
     panels('solid').write(f'{T}/solid/widgets/panel-background.svg')   # shown when a window touches the panel
@@ -116,12 +118,15 @@ def build():
     panels('opaque').write(f'{T}/opaque/widgets/panel-background.svg')
 
     # popups: start menu, calendar, system tray
-    for d, op in (('dialogs', 0.76), ('translucent/dialogs', 0.58), ('opaque/dialogs', 1.0)):
+    # solid/: what Plasma uses when blur is unavailable (e.g. no 3D in a VM). Without our own
+    # copy it fell back to Breeze's fully opaque one (0.9.8)
+    for d, op in (('dialogs', 0.76 * k), ('translucent/dialogs', 0.58 * k), ('solid/dialogs', 0.88 if k == 1.0 else 0.70),
+                  ('opaque/dialogs', 1.0)):
         s = Svg()
         frame(s, R=16, fill_op=op, border_op=0.16, margin=12, shadow=18, sheen=0.08)
         s.write(f'{T}/{d}/background.svg')
     # tooltips
-    for d, op in (('widgets', 0.84), ('translucent/widgets', 0.72)):
+    for d, op in (('widgets', 0.84 * k), ('translucent/widgets', 0.72 * k), ('solid/widgets', 0.92 if k == 1.0 else 0.78)):
         s = Svg()
         frame(s, R=10, fill_op=op, border_op=0.14, margin=8, shadow=10)
         s.write(f'{T}/{d}/tooltip.svg')
@@ -168,7 +173,7 @@ def build():
 
     os.makedirs(T, exist_ok=True)
     json.dump({'KPlugin': {'Authors': [{'Name': 'VoidOS'}], 'Description': 'Стекло VoidOS',
-                           'Id': 'voidos', 'License': 'GPL', 'Name': 'VoidOS', 'Version': '0.5'},
+                           'Id': theme_id, 'License': 'GPL', 'Name': theme_name, 'Version': '0.5'},
                'X-Plasma-API': '5.0'}, open(f'{T}/metadata.json', 'w'), ensure_ascii=False, indent=2)
     open(f'{T}/plasmarc', 'w').write('''[Wallpaper]
 defaultWallpaperTheme=Next
@@ -185,4 +190,5 @@ enabled=true
     print('plasma style in', T)
 
 
-build()
+build(os.path.join(BASE, 'voidos'))
+build(os.path.join(BASE, 'voidos-light'), k=0.7, theme_id='voidos-light', theme_name='VoidOS (светлая)')
