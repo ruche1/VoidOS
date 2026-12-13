@@ -1,0 +1,661 @@
+#!/usr/bin/python3
+# VoidOS «Обои»: a wallpaper store with real high-resolution photos.
+# The catalog is Wikimedia Commons' «Featured pictures» — photos the Commons community picked as
+# its very best, all under free licenses (author and license are shown for every photo).
+# Photos are downloaded to ~/.local/share/wallpapers/VoidOS and set with plasma-apply-wallpaperimage.
+import hashlib, html, json, os, random, re, subprocess, threading, urllib.parse, urllib.request, queue
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Pango
+import voidtheme
+
+API = 'https://commons.wikimedia.org/w/api.php'
+UA = 'VoidOS-Wallpapers/1.0 (https://github.com/ruche1/VoidOS)'
+ICONS = '/usr/share/voidos/icons'
+SYSTEM = '/usr/share/voidos/wallpapers'
+MINE = os.path.expanduser('~/.local/share/wallpapers/VoidOS')
+INDEX = os.path.expanduser('~/.local/share/voidos-wallpapers/index.json')
+CACHE = os.path.expanduser('~/.cache/voidos-wallpapers')
+CARD_W, CARD_H = 256, 150      # minimum card picture; it stretches to fill the column
+
+FP = 'incategory:Featured_pictures_on_Wikimedia_Commons'
+CAT = 'incategory:Featured_pictures_of_'
+# section: glyph, Commons searches (each runs in random order, results are mixed)
+SECTIONS = [
+    ('Подборка', 'home', [CAT + 'landscapes', CAT + 'mountains', CAT + 'coasts', CAT + 'cityscapes',
+                          FP + ' sunset', FP + ' aurora']),
+    ('Пейзажи', 'image', [CAT + 'landscapes']),
+    ('Горы', 'pulse', [CAT + 'mountains', CAT + 'volcanoes']),
+    ('Море и острова', 'image', [CAT + 'coasts', CAT + 'islands', FP + ' beach', FP + ' seascape']),
+    ('Города', 'web', [CAT + 'cityscapes', FP + ' skyline', FP + ' city night']),
+    ('Космос и небо', 'moon', [FP + ' galaxy', FP + ' nebula', FP + ' "milky way"', FP + ' aurora', FP + ' "night sky"']),
+    ('Закаты', 'palette', [FP + ' sunset', FP + ' sunrise', FP + ' dusk']),
+    ('Зима', 'image', [FP + ' winter snow', FP + ' snow mountains', FP + ' frozen lake']),
+    ('Леса и озёра', 'image', [FP + ' forest', FP + ' lake', FP + ' waterfall']),
+]
+MY = 'Мои обои'
+# Commons descriptions are mostly English: translate common Russian search words
+RU_EN = {
+    'гора': 'mountain', 'горы': 'mountains', 'море': 'sea', 'океан': 'ocean', 'пляж': 'beach', 'озеро': 'lake',
+    'река': 'river', 'лес': 'forest', 'закат': 'sunset', 'рассвет': 'sunrise', 'ночь': 'night', 'снег': 'snow',
+    'зима': 'winter', 'осень': 'autumn', 'весна': 'spring', 'лето': 'summer', 'город': 'city', 'небо': 'sky',
+    'звёзды': 'stars', 'звезды': 'stars', 'космос': 'galaxy', 'галактика': 'galaxy', 'туманность': 'nebula',
+    'облака': 'clouds', 'водопад': 'waterfall', 'остров': 'island', 'пустыня': 'desert', 'цветы': 'flowers',
+    'поле': 'field', 'мост': 'bridge', 'замок': 'castle', 'вулкан': 'volcano', 'северное': 'aurora',
+    'сияние': 'aurora', 'туман': 'fog', 'дождь': 'rain', 'кот': 'cat', 'собака': 'dog', 'птица': 'bird',
+    'животные': 'animals', 'парк': 'park', 'сад': 'garden', 'луна': 'moon', 'скалы': 'rocks', 'лёд': 'ice',
+    'лед': 'ice', 'каньон': 'canyon', 'долина': 'valley', 'маяк': 'lighthouse', 'небоскрёбы': 'skyscrapers',
+}
+
+CSS = b"""
+* { font-family: Inter, sans-serif; }
+window.walls { background: #14162E; color: #ECEAF6; }
+.side { border-right: 1px solid rgba(255,255,255,0.07); padding: 16px 12px; }
+.side entry { background: rgba(0,0,0,0.28); color: #ECEAF6; border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; min-height: 36px; box-shadow: none; caret-color: #FF9A5C; }
+button.nav { background: none; border: none; box-shadow: none; border-radius: 10px; padding: 7px 12px; }
+button.nav label { color: #CFCBE6; font-size: 14px; }
+button.nav:hover { background: rgba(255,255,255,0.06); }
+button.nav.active { background: rgba(255,154,92,0.16); }
+button.nav.active label { color: #FFD2B0; font-weight: 700; }
+.sidehead { color: #8A85AD; font-size: 11px; font-weight: 700; letter-spacing: 1px; padding: 10px 12px 2px 12px; }
+.title { font-size: 30px; font-weight: 800; color: #ECEAF6; }
+.text { color: #CFCBE6; font-size: 14px; }
+.small { color: #A9A4C8; font-size: 12px; }
+.cardname { color: #ECEAF6; font-size: 13px; font-weight: 600; }
+button.card { background: none; border: none; box-shadow: none; border-radius: 16px; padding: 6px; }
+button.card:hover { background: rgba(255,255,255,0.08); }
+.bigname { font-size: 24px; font-weight: 800; color: #ECEAF6; }
+button.install { background: #FF9A5C; border: none; box-shadow: none; border-radius: 10px; min-height: 38px; padding: 0 18px; }
+button.install label { color: #2A1406; font-weight: 700; }
+button.install:hover { background: #FFB07A; }
+button.open { background: rgba(255,255,255,0.10); border: none; box-shadow: none; border-radius: 10px; min-height: 38px; padding: 0 16px; }
+button.open label { color: #ECEAF6; font-weight: 700; }
+button.open:hover { background: rgba(255,255,255,0.16); }
+button.danger label { color: #FF8A7A; }
+button:disabled { opacity: 0.55; }
+progressbar trough { background: rgba(255,255,255,0.10); border-radius: 3px; min-height: 6px; }
+progressbar progress { background: #FF9A5C; border-radius: 3px; min-height: 6px; }
+scrolledwindow, viewport, flowbox, flowboxchild { background: transparent; border: none; }
+flowboxchild { padding: 0; }
+.veil { background: rgba(8,9,24,0.90); }
+.sheet { background: #1C1E40; border-radius: 22px; border: 1px solid rgba(255,255,255,0.10); padding: 22px; }
+"""
+
+
+# ------------------------------------------------------------------ network
+def get(url, timeout=25):
+    req = urllib.request.Request(url, headers={'User-Agent': UA})
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def api(**params):
+    params.update(action='query', format='json', formatversion=2)
+    with get(API + '?' + urllib.parse.urlencode(params)) as r:
+        return json.load(r)
+
+
+def plain(htm):
+    return html.unescape(re.sub(r'<[^>]+>', '', htm or '')).strip()
+
+
+def nice_title(page_title, meta):
+    name = plain(meta.get('ObjectName', {}).get('value', ''))
+    if not name or len(name) > 70:
+        name = page_title.split(':', 1)[-1].rsplit('.', 1)[0].replace('_', ' ')
+        name = re.sub(r'\s*[-–(]?\s*(\d{4}-\d{2}-\d{2}|\d{6,}|DSC\S*|IMG\S*)\)?', '', name).strip(' -–,') or name
+    return name[:70]
+
+
+def search(query, limit=40, offset=0, rnd=True):
+    """One Commons search → list of photo dicts that fit a wide screen."""
+    q = f'filemime:image/jpeg filew:>1900 {query}'
+    p = dict(generator='search', gsrnamespace=6, gsrsearch=q, gsrlimit=limit, prop='imageinfo',
+             iiprop='url|size|extmetadata', iiurlwidth=500, iiextmetadatalanguage='ru',
+             iiextmetadatafilter='Artist|LicenseShortName|ObjectName')
+    if rnd:
+        p['gsrsort'] = 'random'
+    else:
+        p['gsroffset'] = offset
+    data = api(**p)
+    out = []
+    pages = sorted(data.get('query', {}).get('pages', []), key=lambda x: x.get('index', 0))
+    for pg in pages:
+        ii = (pg.get('imageinfo') or [None])[0]
+        if not ii or not ii.get('thumburl'):
+            continue
+        w, h = ii.get('width', 0), ii.get('height', 1)
+        if w < 1800 or not 1.25 <= w / max(1, h) <= 2.6:
+            continue
+        meta = ii.get('extmetadata', {})
+        out.append({'id': pg['title'], 'title': nice_title(pg['title'], meta),
+                    'artist': plain(meta.get('Artist', {}).get('value', ''))[:80] or 'Автор не указан',
+                    'license': plain(meta.get('LicenseShortName', {}).get('value', '')),
+                    'thumb': ii['thumburl'], 'url': ii['url'], 'w': w, 'h': h,
+                    'page': ii.get('descriptionurl', '')})
+    more = data.get('continue', {}).get('gsroffset') if not rnd else None
+    return out, more
+
+
+def sized(item, width):
+    """URL of a standard-size rendering (Commons serves 500/960/1280/1920/3840 px thumbnails)."""
+    if item['w'] <= width:
+        return item['url']
+    return re.sub(r'/\d+px-', f'/{width}px-', item['thumb'], count=1)
+
+
+def cached(url):
+    os.makedirs(CACHE, exist_ok=True)
+    path = os.path.join(CACHE, hashlib.md5(url.encode()).hexdigest() + '.jpg')
+    if not os.path.exists(path):
+        with get(url) as r:
+            data = r.read()
+        with open(path + '.part', 'wb') as f:
+            f.write(data)
+        os.replace(path + '.part', path)
+    return path
+
+
+def cover(path, w, h):
+    pb = GdkPixbuf.Pixbuf.new_from_file(path)
+    s = max(w / pb.get_width(), h / pb.get_height())
+    sw, sh_ = max(w, int(pb.get_width() * s + 0.5)), max(h, int(pb.get_height() * s + 0.5))
+    pb = pb.scale_simple(sw, sh_, GdkPixbuf.InterpType.BILINEAR)
+    return pb.new_subpixbuf((sw - w) // 2, (sh_ - h) // 2, w, h)
+
+
+def load_index():
+    try:
+        return json.load(open(INDEX))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_index(ix):
+    os.makedirs(os.path.dirname(INDEX), exist_ok=True)
+    json.dump(ix, open(INDEX, 'w'), ensure_ascii=False, indent=1)
+
+
+def safe_name(title):
+    s = re.sub(r'[^\w \-.]', '', title, flags=re.UNICODE).strip()[:60] or 'Обои'
+    base, n = s, 2
+    while os.path.exists(os.path.join(MINE, s + '.jpg')):
+        s = f'{base} {n}'
+        n += 1
+    return s + '.jpg'
+
+
+def set_wallpaper(path, lock):
+    subprocess.run(['plasma-apply-wallpaperimage', path], capture_output=True, timeout=60)
+    if lock:
+        subprocess.run(['kwriteconfig6', '--file', 'kscreenlockerrc', '--group', 'Greeter', '--group', 'Wallpaper',
+                        '--group', 'org.kde.image', '--group', 'General', '--key', 'Image', 'file://' + path])
+
+
+# ------------------------------------------------------------------ thumbnails, loaded by a few workers
+class Thumbs:
+    def __init__(self, n=4):
+        self.q = queue.LifoQueue()      # newest first: what was just scrolled in shows first
+        for _ in range(n):
+            threading.Thread(target=self.work, daemon=True).start()
+
+    def want(self, url, w, h, done):
+        self.q.put((url, w, h, done))
+
+    def work(self):
+        while True:
+            url, w, h, done = self.q.get()
+            try:
+                path = url if url.startswith('/') else cached(url)
+                pb = cover(path, w, h)
+            except Exception:
+                pb = None
+            GLib.idle_add(done, pb)
+
+
+def rounded(cr, x, y, w, h, r):
+    import math
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+class Picture(Gtk.DrawingArea):
+    """A photo with rounded corners; shows a soft placeholder until the image arrives."""
+
+    def __init__(self, w, h, radius=12):
+        super().__init__()
+        self.set_size_request(w, h)
+        self.pb, self.r = None, radius
+        self.connect('draw', self.draw)
+
+    def set(self, pb):
+        self.pb = pb
+        self.queue_draw()
+        return False
+
+    def draw(self, w, cr):
+        a = self.get_allocation()
+        rounded(cr, 0, 0, a.width, a.height, self.r)
+        cr.clip()
+        if self.pb:
+            pw, ph = self.pb.get_width(), self.pb.get_height()
+            s = max(a.width / pw, a.height / ph)        # cover the whole area, crop the rest
+            cr.translate((a.width - pw * s) / 2, (a.height - ph * s) / 2)
+            cr.scale(s, s)
+            Gdk.cairo_set_source_pixbuf(cr, self.pb, 0, 0)
+            cr.paint()
+        else:
+            light = voidtheme.is_light()
+            cr.set_source_rgba(*((0, 0, 0, 0.06) if light else (1, 1, 1, 0.06)))
+            cr.paint()
+        return False
+
+
+def label(text, cls='text', **kw):
+    kw.setdefault('xalign', 0)
+    l = Gtk.Label(label=text, **kw)
+    l.get_style_context().add_class(cls)
+    return l
+
+
+def button(text, cls, cb):
+    b = Gtk.Button(label=text)
+    b.get_style_context().add_class(cls)
+    b.connect('clicked', lambda *_: cb())
+    return b
+
+
+# ------------------------------------------------------------------ window
+class Walls(Gtk.Window):
+    def __init__(self):
+        super().__init__(title='Обои')
+        self.set_default_size(1180, 780)
+        self.get_style_context().add_class('walls')
+        try:
+            self.set_icon_from_file('/usr/share/voidos/apps/wallpapers.svg')
+        except Exception:
+            pass
+        self.thumbs = Thumbs()
+        self.gen = 0               # bumps on every view change, so late results of an old view are dropped
+        self.seen = set()
+        self.loading = False
+        self.more = None
+        self.veil = None
+        self.connect('key-press-event', self.on_key)
+
+        self.overlay = Gtk.Overlay()
+        self.add(self.overlay)
+        root = Gtk.Box()
+        self.overlay.add(root)
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        side.get_style_context().add_class('side')
+        side.set_size_request(232, -1)
+        root.pack_start(side, False, False, 0)
+        self.search = Gtk.SearchEntry(placeholder_text='Поиск обоев')
+        self.search.connect('activate', lambda *_: self.do_search())
+        side.pack_start(self.search, False, False, 8)
+        side.pack_start(label('КАТАЛОГ', 'sidehead'), False, False, 0)
+        self.navs = {}
+        for name, ic, _q in SECTIONS:
+            self.add_nav(side, name, ic)
+        side.pack_start(label('НА КОМПЬЮТЕРЕ', 'sidehead'), False, False, 4)
+        self.add_nav(side, MY, 'download')
+        side.pack_end(label('Фотографии — Wikimedia Commons, «Избранные изображения». '
+                            'Свободные лицензии, автор указан у каждого фото.', 'small', wrap=True,
+                            max_width_chars=26), False, False, 6)
+
+        self.sw = Gtk.ScrolledWindow()
+        self.sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.sw.connect('edge-reached', lambda _w, pos: pos == Gtk.PositionType.BOTTOM and self.load_more())
+        root.pack_start(self.sw, True, True, 0)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin=28)
+        self.sw.add(page)
+        self.head = label('', 'title')
+        self.sub = label('', 'small', wrap=True)
+        page.pack_start(self.head, False, False, 0)
+        page.pack_start(self.sub, False, False, 0)
+        self.grid = Gtk.FlowBox(min_children_per_line=2, max_children_per_line=6, homogeneous=True,
+                                selection_mode=Gtk.SelectionMode.NONE, row_spacing=8, column_spacing=8,
+                                valign=Gtk.Align.START)
+        page.pack_start(self.grid, False, False, 0)
+        self.foot = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER)
+        page.pack_start(self.foot, False, False, 8)
+        self.open_section(SECTIONS[0][0])
+
+    def add_nav(self, side, name, ic):
+        b = Gtk.Button()
+        b.get_style_context().add_class('nav')
+        h = Gtk.Box(spacing=10)
+        try:
+            h.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(
+                f'{ICONS}/{ic}-{"d" if voidtheme.is_light() else "w"}.svg', 17, 17)), False, False, 0)
+        except Exception:
+            pass
+        h.pack_start(Gtk.Label(label=name, xalign=0), True, True, 0)
+        b.add(h)
+        b.connect('clicked', lambda *_: self.open_section(name))
+        side.pack_start(b, False, False, 0)
+        self.navs[name] = b
+
+    # ---- views
+    def mark(self, name):
+        for n, b in self.navs.items():
+            ctx = b.get_style_context()
+            (ctx.add_class if n == name else ctx.remove_class)('active')
+
+    def reset(self, title, sub):
+        self.gen += 1
+        self.seen = set()
+        self.more = None
+        self.loading = False
+        for c in self.grid.get_children():
+            self.grid.remove(c)
+        self.head.set_text(title)
+        self.sub.set_text(sub)
+        self.sw.get_vadjustment().set_value(0)
+        self.footer()
+
+    def footer(self, text=None, retry=None, spinner=False):
+        for c in self.foot.get_children():
+            self.foot.remove(c)
+        if spinner:
+            sp = Gtk.Spinner()
+            sp.start()
+            self.foot.pack_start(sp, False, False, 0)
+        if text:
+            self.foot.pack_start(label(text, 'small'), False, False, 0)
+        if retry:
+            self.foot.pack_start(button('Повторить', 'open', retry), False, False, 0)
+        self.foot.show_all()
+
+    def open_section(self, name):
+        self.mark(name)
+        self.search.set_text('')
+        if name == MY:
+            return self.open_mine()
+        self.section = name
+        self.queries = dict((n, q) for n, _i, q in SECTIONS)[name]
+        self.reset(name, 'Каждый раз — новая подборка. Нажмите на фото, чтобы посмотреть и поставить на рабочий стол.')
+        self.load_more()
+
+    def do_search(self):
+        text = self.search.get_text().strip()
+        if not text:
+            return self.open_section(SECTIONS[0][0])
+        self.mark(None)
+        words = [RU_EN.get(w.lower(), w) for w in text.split()]
+        self.section = None
+        self.queries = [FP + ' ' + ' '.join(words)]
+        self.reset(f'«{text}»', 'Поиск по избранным фотографиям Wikimedia Commons.')
+        self.load_more()
+
+    def load_more(self):
+        if self.loading or getattr(self, 'section', '') == MY:
+            return
+        if self.section is None and self.more is False:
+            return
+        self.loading = True
+        gen = self.gen
+        self.footer('Загружаю фотографии…', spinner=True)
+        qs, sec, offset = list(self.queries), self.section, self.more or 0
+
+        def work():
+            items, err, more = [], None, None
+            try:
+                if sec is None:        # a search: pages in relevance order
+                    items, more = search(qs[0], limit=50, offset=offset, rnd=False)
+                else:                  # a section: a random handful from each of its searches
+                    per = max(12, 48 // len(qs))
+                    for q in qs:
+                        try:
+                            got, _ = search(q, limit=per)
+                            items += got
+                        except Exception as e:
+                            err = e
+                    random.shuffle(items)
+                    if items:
+                        err = None
+            except Exception as e:
+                err = e
+            GLib.idle_add(self.got, gen, items, err, more)
+        threading.Thread(target=work, daemon=True).start()
+
+    def got(self, gen, items, err, more):
+        if gen != self.gen:
+            return False
+        self.loading = False
+        if err and not items:
+            self.footer('Нет связи с каталогом. Проверьте интернет.', retry=self.load_more)
+            return False
+        new = [it for it in items if it['id'] not in self.seen]
+        for it in new:
+            self.seen.add(it['id'])
+            self.grid.add(self.card(it))
+        self.grid.show_all()
+        if self.section is None:
+            self.more = more if more else False
+            if not self.seen:
+                self.footer('Ничего не нашлось. Попробуйте другое слово, например «горы» или «закат».')
+            elif self.more:
+                self.footer()
+            else:
+                self.footer('Это всё, что нашлось.')
+        else:
+            self.footer()
+            # a short first page does not fill the window, so no scrolling would ever ask for more
+            if len(self.seen) < 16 and new:
+                GLib.timeout_add(200, lambda: self.load_more() and False)
+        return False
+
+    def card(self, it, local=None):
+        b = Gtk.Button()
+        b.get_style_context().add_class('card')
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        pic = Picture(CARD_W, CARD_H)
+        pic.set_hexpand(True)
+        v.pack_start(pic, False, False, 0)
+        v.pack_start(label(it['title'], 'cardname', ellipsize=Pango.EllipsizeMode.END, max_width_chars=30), False, False, 0)
+        v.pack_start(label(it.get('artist', ''), 'small', ellipsize=Pango.EllipsizeMode.END, max_width_chars=34), False, False, 0)
+        b.add(v)
+        self.thumbs.want(local or it['thumb'], 400, 234, pic.set)   # a bit larger, stays sharp when stretched
+        b.connect('clicked', lambda *_: self.detail(it, local))
+        return b
+
+    def open_mine(self):
+        self.section = MY
+        self.reset(MY, 'Скачанные фотографии и обои, которые входят в VoidOS.')
+        ix = load_index()
+        files = []
+        if os.path.isdir(MINE):
+            files += sorted((os.path.join(MINE, f) for f in os.listdir(MINE) if f.lower().endswith(('.jpg', '.jpeg', '.png'))),
+                            key=os.path.getmtime, reverse=True)
+        if os.path.isdir(SYSTEM):
+            files += sorted(os.path.join(SYSTEM, f) for f in os.listdir(SYSTEM) if f.lower().endswith(('.jpg', '.png')))
+        for path in files:
+            meta = ix.get(os.path.basename(path), {}) if path.startswith(MINE) else {}
+            it = {'id': path, 'title': meta.get('title') or os.path.splitext(os.path.basename(path))[0],
+                  'artist': meta.get('artist') or ('Скачано' if path.startswith(MINE) else 'Встроенные обои VoidOS'),
+                  'license': meta.get('license', ''), 'page': meta.get('page', '')}
+            self.grid.add(self.card(it, local=path))
+        self.grid.show_all()
+        if not files:
+            self.footer('Здесь пока пусто. Скачайте что-нибудь из каталога.')
+
+    # ---- detail sheet
+    def detail(self, it, local=None):
+        self.close_detail()
+        veil = Gtk.EventBox()
+        veil.get_style_context().add_class('veil')
+        veil.connect('button-press-event', lambda *_: self.close_detail() or True)
+        sheet_ev = Gtk.EventBox(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        sheet_ev.connect('button-press-event', lambda *_: True)
+        veil.add(sheet_ev)
+        sheet = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        sheet.get_style_context().add_class('sheet')
+        sheet_ev.add(sheet)
+        aw = self.get_allocated_width()
+        ah = self.get_allocated_height()
+        pw = int(min(900, aw - 140))
+        ph = int(min(pw * 9 / 16, ah - 380))
+        pw = int(ph * 16 / 9)
+        pic = Picture(pw, ph, 14)
+        sheet.pack_start(pic, False, False, 0)
+        src = local or sized(it, 1280)
+        self.thumbs.want(src, pw, ph, pic.set)
+        if not local:     # show the small thumbnail at once, the sharp one replaces it
+            self.thumbs.want(it['thumb'], pw, ph, lambda pb: pic.pb is None and pic.set(pb))
+        info = Gtk.Box(spacing=16)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        text.pack_start(label(it['title'], 'bigname', ellipsize=Pango.EllipsizeMode.END, max_width_chars=40), False, False, 0)
+        bits = [it.get('artist', '')]
+        if it.get('license'):
+            bits.append(it['license'])
+        if it.get('w'):
+            bits.append(f'{it["w"]}×{it["h"]}')
+        text.pack_start(label(' · '.join(b for b in bits if b), 'small', ellipsize=Pango.EllipsizeMode.END,
+                              max_width_chars=70), False, False, 0)
+        info.pack_start(text, True, True, 0)
+        sheet.pack_start(info, False, False, 0)
+        self.prog = Gtk.ProgressBar()
+        self.prog.set_no_show_all(True)
+        sheet.pack_start(self.prog, False, False, 0)
+        self.state = label('', 'small')
+        acts = Gtk.Box(spacing=10)
+        self.acts = []
+        if local:
+            self.acts.append(button('Поставить на рабочий стол', 'install', lambda: self.apply(local, False)))
+            self.acts.append(button('И на экран блокировки', 'open', lambda: self.apply(local, True)))
+            if local.startswith(MINE):
+                self.acts.append(button('Удалить', 'open', lambda: self.delete(local)))
+                self.acts[-1].get_style_context().add_class('danger')
+        else:
+            self.acts.append(button('Поставить на рабочий стол', 'install', lambda: self.download(it, 'desk')))
+            self.acts.append(button('И на экран блокировки', 'open', lambda: self.download(it, 'all')))
+            self.acts.append(button('Только скачать', 'open', lambda: self.download(it, None)))
+        for b in self.acts:
+            acts.pack_start(b, False, False, 0)
+        acts.pack_end(button('Закрыть', 'open', self.close_detail), False, False, 0)
+        sheet.pack_start(acts, False, False, 0)
+        sheet.pack_start(self.state, False, False, 0)
+        self.overlay.add_overlay(veil)
+        veil.show_all()
+        self.veil = veil
+
+    def close_detail(self):
+        if self.veil:
+            self.veil.destroy()
+            self.veil = None
+
+    def busy(self, on):
+        for b in self.acts:
+            b.set_sensitive(not on)
+
+    def download(self, it, mode):
+        self.busy(True)
+        self.prog.set_fraction(0)
+        self.prog.show()
+        self.state.set_text('Скачиваю в высоком качестве…')
+        veil = self.veil
+
+        def progress(f):
+            if self.veil is veil:
+                self.prog.set_fraction(f)
+            return False
+
+        def work():
+            os.makedirs(MINE, exist_ok=True)
+            name = safe_name(it['title'])
+            path = os.path.join(MINE, name)
+            err = None
+            for url in dict.fromkeys([sized(it, 3840), sized(it, 1920), it['url']]):
+                try:
+                    with get(url, timeout=60) as r:
+                        total = int(r.headers.get('Content-Length') or 0)
+                        got = 0
+                        with open(path + '.part', 'wb') as f:
+                            while True:
+                                chunk = r.read(65536)
+                                if not chunk:
+                                    break
+                                f.write(chunk)
+                                got += len(chunk)
+                                if total:
+                                    GLib.idle_add(progress, got / total)
+                    os.replace(path + '.part', path)
+                    GdkPixbuf.Pixbuf.get_file_info(path)    # make sure it is a real image
+                    err = None
+                    break
+                except Exception as e:
+                    err = e
+                    try:
+                        os.remove(path + '.part')
+                    except OSError:
+                        pass
+            if err is None:
+                ix = load_index()
+                ix[name] = {k: it.get(k, '') for k in ('title', 'artist', 'license', 'page')}
+                save_index(ix)
+                if mode:
+                    set_wallpaper(path, mode == 'all')
+            GLib.idle_add(done, err, path)
+
+        def done(err, path):
+            if self.veil is not veil:
+                return False
+            self.prog.hide()
+            self.busy(False)
+            if err:
+                self.state.set_text('Не получилось скачать. Проверьте интернет и попробуйте ещё раз.')
+            elif mode == 'all':
+                self.state.set_text('Готово: фото на рабочем столе и на экране блокировки. Оно сохранено в «Моих обоях».')
+            elif mode:
+                self.state.set_text('Готово: фото на рабочем столе. Оно сохранено в «Моих обоях».')
+            else:
+                self.state.set_text('Скачано в «Мои обои».')
+            return False
+        threading.Thread(target=work, daemon=True).start()
+
+    def apply(self, path, lock):
+        self.busy(True)
+        self.state.set_text('Ставлю…')
+
+        def work():
+            set_wallpaper(path, lock)
+            GLib.idle_add(done)
+
+        def done():
+            self.busy(False)
+            self.state.set_text('Готово.' if not lock else 'Готово: и рабочий стол, и экран блокировки.')
+            return False
+        threading.Thread(target=work, daemon=True).start()
+
+    def delete(self, path):
+        try:
+            os.remove(path)
+            ix = load_index()
+            ix.pop(os.path.basename(path), None)
+            save_index(ix)
+        except OSError:
+            pass
+        self.close_detail()
+        self.open_mine()
+
+    def on_key(self, w, ev):
+        if ev.keyval == Gdk.KEY_Escape and self.veil:
+            self.close_detail()
+            return True
+        if ev.keyval == Gdk.KEY_f and ev.state & Gdk.ModifierType.CONTROL_MASK:
+            self.search.grab_focus()
+            return True
+        return False
+
+
+if __name__ == '__main__':
+    theme = voidtheme.apply(CSS, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+    w = Walls()
+    w.connect('destroy', Gtk.main_quit)
+    w.show_all()
+    Gtk.main()
