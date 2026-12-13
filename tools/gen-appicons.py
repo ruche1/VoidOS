@@ -147,6 +147,16 @@ icon('store', ('#7C8CFF', '#4A3FD6'),
      '<path d="M64 58 L69 69 L81 70 L72 78 L75 90 L64 84 L53 90 L56 78 L47 70 L59 69 Z" fill="url(#st)"/>',
      lin('st', '#FFB27A', '#FF5C7A'))
 
+# Обои: a photo landscape — dusk sky, sun, two mountain ridges and a lake
+icon('wallpapers', ('#FFB86B', '#7A5CFF'),
+     '<circle cx="80" cy="50" r="13" fill="#FFF1C9"/>'
+     '<circle cx="80" cy="50" r="20" fill="#FFF1C9" fill-opacity="0.25"/>'
+     '<path d="M8 92 L38 56 L56 74 L74 52 L120 96 V120 H8 Z" fill="#3B2C8F" fill-opacity="0.75"/>'
+     '<path d="M8 100 L30 80 L50 94 L80 70 L120 102 V120 H8 Z" fill="#241A5E"/>'
+     '<path d="M8 104 H120 V120 H8 Z" fill="url(#lake)"/>'
+     '<path d="M70 108 H90 M64 113 H96" stroke="#FFF1C9" stroke-opacity="0.6" stroke-width="2" stroke-linecap="round"/>',
+     lin('lake', '#6C7BFF', '#2A1F6E'))
+
 # Настройки: a machined silver gear
 icon('settings', ('#D8DAE2', '#8E909C'),
      f'<path d="{gear(64, 64, 40, 32, 12, 13)}" fill="url(#gm)" fill-rule="evenodd"/>'
