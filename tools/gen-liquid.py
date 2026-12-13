@@ -105,6 +105,44 @@ def render(base, blobs, folds, seed):
     return Image.fromarray((np.clip(up, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGB')
 
 
+def silk(dark, seed):
+    """Satin folds lit from the upper left (macOS-style): a height field with a few crossing
+    waves and a crease, shaded with diffuse light and a soft specular sheen."""
+    w, h = W // 2, H // 2
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    u, v = x / h, y / h
+    wu = u + 0.25 * np.sin(1.3 * v + 0.7) + 0.12 * np.sin(2.1 * u - 0.4)
+    wv = v + 0.20 * np.sin(1.1 * u + 1.9)
+    hgt = (0.55 * np.sin(2.2 * wu + 3.1 * wv) + 0.35 * np.sin(3.6 * wu - 1.2 * wv + 1.3)
+           + 0.22 * np.sin(5.3 * wu + 2.4 * wv + 0.6) + 0.10 * np.sin(8.7 * wu + 5.1 * wv + 2.2)
+           + 0.30 * (1 - np.abs(np.sin(1.7 * wu + 2.6 * wv + 0.9))) ** 3)
+    gy, gx = np.gradient(hgt)
+    gx *= h * 0.55
+    gy *= h * 0.55
+    n = np.stack([-gx, -gy, np.ones_like(gx)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    L = np.array([-0.45, -0.6, 0.66], np.float32)
+    L /= np.linalg.norm(L)
+    diff = np.clip((n * L).sum(-1), 0, 1)
+    hv = L + np.array([0, 0, 1], np.float32)
+    hv /= np.linalg.norm(hv)
+    spec = np.clip((n * hv).sum(-1), 0, 1) ** 22
+    if dark:
+        base, lit, warm = hexc('#1A1A29'), hexc('#6B6694'), hexc('#8C5240')
+    else:
+        base, lit, warm = hexc('#CDC5BE'), hexc('#FFFBF6'), hexc('#FADCC7')
+    t = np.clip(u / (W / H), 0, 1)[..., None]
+    lit2 = lit * (1 - 0.5 * t) + warm * 0.5 * t            # a little warmer towards the right
+    img = base + (lit2 - base) * (diff[..., None] ** 1.4) + spec[..., None] * (0.30 if dark else 0.20)
+    img *= (1 - 0.12 * (((x / w - 0.5) ** 2 + (y / h - 0.5) ** 2) * 2))[..., None]
+    up = np.stack([np.asarray(Image.fromarray(img[..., c].astype(np.float32), 'F').resize((W, H), Image.BICUBIC))
+                   for c in range(3)], -1)
+    up += np.random.default_rng(seed).normal(0, 1.1 / 255, up.shape).astype(np.float32)
+    return Image.fromarray((np.clip(up, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGB')
+
+
 for i, (name, (base, blobs, folds)) in enumerate(LIQUID.items()):
     render(base, blobs, folds, i).save(os.path.join(D, f'{name}.jpg'), quality=92, optimize=True, subsampling=0)
+for name, dark in (('Шёлк', False), ('Шёлк ночь', True)):
+    silk(dark, 7).save(os.path.join(D, f'{name}.jpg'), quality=92, optimize=True, subsampling=0)
 print('liquid wallpapers in', D)

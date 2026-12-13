@@ -4,6 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 python3 tools/gen-icons.py overlay
+python3 tools/gen-appicons.py overlay
 python3 tools/gen-aurorae.py overlay
 python3 tools/gen-kde.py overlay
 python3 tools/gen-plasma.py overlay
