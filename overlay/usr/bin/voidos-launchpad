@@ -39,7 +39,7 @@ def wallpaper_path():
             return m[-1]
     except OSError:
         pass
-    for p in (f'{SHARE}/wallpapers/cosmos.svg', f'{SHARE}/wallpaper.png'):
+    for p in (f'{SHARE}/wallpapers/Туманность.jpg', f'{SHARE}/wallpapers/cosmos.svg', f'{SHARE}/wallpaper.png'):
         if os.path.exists(p):
             return p
     return None
@@ -54,7 +54,7 @@ def blurred(path, w, h):
         s = max(w / sw, h / sh_)
         cw, ch = int(w / s), int(h / s)
         src = src.new_subpixbuf((sw - cw) // 2, (sh_ - ch) // 2, cw, ch)
-        tiny = src.scale_simple(max(8, cw // 22), max(5, ch // 22), GdkPixbuf.InterpType.BILINEAR)
+        tiny = src.scale_simple(max(8, cw // 22), max(5, ch // 22), GdkPixbuf.InterpType.HYPER)
         mid = tiny.scale_simple(max(16, cw // 6), max(10, ch // 6), GdkPixbuf.InterpType.BILINEAR)
         return mid.scale_simple(w, h, GdkPixbuf.InterpType.BILINEAR)
     except Exception:
@@ -95,6 +95,7 @@ class Launchpad(Gtk.ApplicationWindow):
         self.connect('button-press-event', lambda *_: self.close_soon())
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=48, margin_bottom=110)
+        self.root = root
         self.add(root)
         top = Gtk.Box(halign=Gtk.Align.CENTER)
         self.search = Gtk.SearchEntry(placeholder_text='Поиск')
@@ -126,7 +127,7 @@ class Launchpad(Gtk.ApplicationWindow):
         GLib.idle_add(self.fullscreen)   # after the first frame (cage crashes otherwise)
         self.empty.hide()
         self.search.grab_focus()
-        self.fade(0, 1, 140)
+        self.fade(0, 1, 180, spring=True)
 
     # ---- drawing / animation
     def draw_bg(self, w, cr):
@@ -139,15 +140,19 @@ class Launchpad(Gtk.ApplicationWindow):
         cr.paint()
         return False
 
-    def fade(self, a, b, ms, then=None):
+    def fade(self, a, b, ms, then=None, spring=False):
         steps = max(1, ms // 16)
         state = {'i': 0}
 
         def tick():
             state['i'] += 1
-            t = state['i'] / steps
-            t = 1 - (1 - t) ** 3            # ease-out
-            self.set_opacity(a + (b - a) * min(1, t))
+            p = min(1, state['i'] / steps)
+            t = 1 - (1 - p) ** 3            # ease-out
+            self.set_opacity(a + (b - a) * t)
+            if spring:                       # the grid rises into place with a small overshoot
+                k = 1.70158
+                e = 1 + (k + 1) * (p - 1) ** 3 + k * (p - 1) ** 2
+                self.root.set_margin_top(int(48 + 36 * (1 - e)))
             if state['i'] >= steps:
                 if then:
                     then()
@@ -167,7 +172,7 @@ class Launchpad(Gtk.ApplicationWindow):
         v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         icon = a.get_icon() or Gio.ThemedIcon.new('application-x-executable')
         im = Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DIALOG)
-        im.set_pixel_size(64)
+        im.set_pixel_size(72)
         v.pack_start(im, False, False, 0)
         l = Gtk.Label(label=a.get_display_name(), ellipsize=Pango.EllipsizeMode.END, max_width_chars=14,
                       justify=Gtk.Justification.CENTER, wrap=True, lines=2)

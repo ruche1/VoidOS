@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=VoidOS: рабочий стол
+Comment=Следит за видом панелей и обоев
+Exec=voidos-desktop
+NoDisplay=true
+X-KDE-autostart-phase=2
+OnlyShowIn=KDE;

@@ -1,0 +1,27 @@
+#!/bin/sh
+# voidos-desktop — keeps the VoidOS desktop in shape at every login:
+#   the top bar is a flush strip (Plasma sometimes creates it floating),
+#   and once: the new «Туманность» wallpaper replaces the old default «Космос».
+for i in $(seq 1 30); do
+  qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'print("ok")' 2>/dev/null | grep -q ok && break
+  sleep 2
+done
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+panels().forEach(function (p) {
+    if (p.location === "top" && p.floating) p.floating = false;
+});' >/dev/null 2>&1
+
+if [ ! -f "$HOME/.config/voidos-migrated-0.9" ]; then
+  new="file:///usr/share/voidos/wallpapers/Туманность.jpg"
+  if [ -f /usr/share/voidos/wallpapers/Туманность.jpg ]; then
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+desktops().forEach(function (d) {
+    d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General'];
+    var img = d.readConfig('Image') || '';
+    if (img === '' || img.indexOf('cosmos.svg') >= 0) d.writeConfig('Image', '$new');
+});" >/dev/null 2>&1
+    cur=$(kreadconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image)
+    case "$cur" in ""|*cosmos.svg) kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image "$new" ;; esac
+  fi
+  touch "$HOME/.config/voidos-migrated-0.9"
+fi

@@ -32,7 +32,9 @@ else
   set_kwin Plugins contrastEnabled true
   set_kwin Plugins magiclampEnabled true
   set_kwin Plugins slideEnabled true
-  set_kwin Effect-scale Duration 220
+  set_kwin Effect-scale Duration 260
+  set_kwin Effect-scale InScale 0.86
+  set_kwin Effect-magiclamp AnimationDuration 340
   factor=0.8
 fi
 # keep animations off if the user switched them off in Settings

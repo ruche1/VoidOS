@@ -5,7 +5,7 @@ for (var i = 0; i < allDesktops.length; i++) {
     var d = allDesktops[i];
     d.wallpaperPlugin = "org.kde.image";
     d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
-    d.writeConfig("Image", "file:///usr/share/voidos/wallpapers/cosmos.svg");
+    d.writeConfig("Image", "file:///usr/share/voidos/wallpapers/Туманность.jpg");
     d.currentConfigGroup = ["General"];
     d.writeConfig("showToolbox", false);
     d.writeConfig("iconSize", 3);
