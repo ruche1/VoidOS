@@ -18,20 +18,23 @@ COL = {'close': ('#FF9A5C', '#FFB07A'), 'minimize': ('#8E7CFF', '#A99BFF'),
        'maximize': ('#6A6790', '#8A87B0'), 'restore': ('#6A6790', '#8A87B0')}
 
 
+OP = 0.80   # title bar alpha (0.9.6): the desktop shows through a little, like macOS toolbars
+
+
 def frame(prefix, title, border):
     # nine-slice pieces; the window content covers everything inside the 1px border
-    tl = (f'<path d="M0 {T} V{R} A{R} {R} 0 0 1 {R} 0 H{R} V{T} Z" fill="{title}"/>'
+    tl = (f'<path d="M0 {T} V{R} A{R} {R} 0 0 1 {R} 0 H{R} V{T} Z" fill="{title}" fill-opacity="{OP}"/>'
           f'<path d="M0.5 {T} V{R} A{R-0.5} {R-0.5} 0 0 1 {R} 0.5" fill="none" stroke="{border}"/>')
     p = [
         f'<g id="{prefix}-topleft">{tl}</g>',
-        f'<g id="{prefix}-top"><rect x="{R}" y="0" width="1" height="{T}" fill="{title}"/><rect x="{R}" y="0" width="1" height="1" fill="{border}"/></g>',
+        f'<g id="{prefix}-top"><rect x="{R}" y="0" width="1" height="{T}" fill="{title}" fill-opacity="{OP}"/><rect x="{R}" y="0" width="1" height="1" fill="{border}"/></g>',
         f'<g id="{prefix}-topright" transform="translate({2*R+1},0) scale(-1,1)">{tl}</g>',
-        f'<g id="{prefix}-left"><rect x="0" y="{T}" width="{R}" height="1" fill="{title}" fill-opacity="0"/><rect x="0" y="{T}" width="1" height="1" fill="{border}"/></g>',
+        f'<g id="{prefix}-left"><rect x="0" y="{T}" width="{R}" height="1" fill="{title}" /><rect x="0" y="{T}" width="1" height="1" fill="{border}"/></g>',
         f'<g id="{prefix}-center"><rect x="{R}" y="{T}" width="1" height="1" fill="{title}"/></g>',
-        f'<g id="{prefix}-right"><rect x="{R+1}" y="{T}" width="{R}" height="1" fill="{title}" fill-opacity="0"/><rect x="{2*R}" y="{T}" width="1" height="1" fill="{border}"/></g>',
-        f'<g id="{prefix}-bottomleft"><rect x="0" y="{T+1}" width="{R}" height="{R}" fill="{title}" fill-opacity="0"/><rect x="0" y="{T+1}" width="1" height="{R}" fill="{border}"/><rect x="0" y="{T+R}" width="{R}" height="1" fill="{border}"/></g>',
-        f'<g id="{prefix}-bottom"><rect x="{R}" y="{T+1}" width="1" height="{R}" fill="{title}" fill-opacity="0"/><rect x="{R}" y="{T+R}" width="1" height="1" fill="{border}"/></g>',
-        f'<g id="{prefix}-bottomright"><rect x="{R+1}" y="{T+1}" width="{R}" height="{R}" fill="{title}" fill-opacity="0"/><rect x="{2*R}" y="{T+1}" width="1" height="{R}" fill="{border}"/><rect x="{R+1}" y="{T+R}" width="{R}" height="1" fill="{border}"/></g>',
+        f'<g id="{prefix}-right"><rect x="{R+1}" y="{T}" width="{R}" height="1" fill="{title}" /><rect x="{2*R}" y="{T}" width="1" height="1" fill="{border}"/></g>',
+        f'<g id="{prefix}-bottomleft"><rect x="0" y="{T+1}" width="{R}" height="{R}" fill="{title}" /><rect x="0" y="{T+1}" width="1" height="{R}" fill="{border}"/><rect x="0" y="{T+R}" width="{R}" height="1" fill="{border}"/></g>',
+        f'<g id="{prefix}-bottom"><rect x="{R}" y="{T+1}" width="1" height="{R}" fill="{title}" /><rect x="{R}" y="{T+R}" width="1" height="1" fill="{border}"/></g>',
+        f'<g id="{prefix}-bottomright"><rect x="{R+1}" y="{T+1}" width="{R}" height="{R}" fill="{title}" /><rect x="{2*R}" y="{T+1}" width="1" height="{R}" fill="{border}"/><rect x="{R+1}" y="{T+R}" width="{R}" height="1" fill="{border}"/></g>',
     ]
     return ''.join(p)
 
@@ -56,7 +59,7 @@ def generate(name, title_a, title_i, border_a, border_i, text_a, text_i, sleepin
     os.makedirs(D, exist_ok=True)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{2*R+1}" height="{T+R+1}">'
            + frame('decoration', title_a, border_a) + frame('decoration-inactive', title_i, border_i)
-           + ''.join(f'<g id="decoration-maximized-{e}"><rect x="0" y="0" width="1" height="{T}" fill="{title_a}"/></g>'
+           + ''.join(f'<g id="decoration-maximized-{e}"><rect x="0" y="0" width="1" height="{T}" fill="{title_a}" fill-opacity="{OP}"/></g>'
                      for e in ('top', 'center'))
            + '</svg>')
     open(f'{D}/decoration.svg', 'w').write(svg)
@@ -70,6 +73,7 @@ TitleVerticalAlignment=Center
 Animation=150
 UseTextShadow=false
 Shadow=false
+EnableBlurBehind=true
 ActiveHighlightColor=255,154,92,255
 InactiveHighlightColor=74,72,112,255
 

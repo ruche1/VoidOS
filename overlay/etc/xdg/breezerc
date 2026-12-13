@@ -1,0 +1,3 @@
+[Style]
+# 0.9.6: see-through menus in Qt apps, like macOS (text stays solid)
+MenuOpacity=78

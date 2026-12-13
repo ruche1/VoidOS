@@ -1,0 +1,108 @@
+#!/usr/bin/python3
+# voidos-menubar — keeps the see-through menu bar readable, like macOS does.
+# The bar is fully transparent; its text follows the theme (light text on the dark theme,
+# dark text on the light one). When the top of the wallpaper is too close to the text colour
+# (a dark photo on the light theme, a bright one on the dark theme), the bar gets a frosted
+# backing instead; when the wallpaper fits, it is transparent again.
+# `voidos-menubar --watch` (started at login by voidos-desktop) re-checks after every change of the
+# wallpaper or the theme, whoever made it; without arguments it checks once.
+import os, re, subprocess, sys
+from urllib.parse import unquote
+
+APPLETS = os.path.expanduser('~/.config/plasma-org.kde.plasma.desktop-appletsrc')
+
+
+def wallpaper():
+    try:
+        m = re.findall(r'^Image=(?:file://)?(.+)$', open(APPLETS).read(), re.M)
+        p = unquote(m[-1]) if m else ''
+        return p if os.path.exists(p) else None
+    except OSError:
+        return None
+
+
+def light_theme():
+    try:
+        group = ''
+        for line in open(os.path.expanduser('~/.config/kdeglobals')):
+            line = line.strip()
+            if line.startswith('['):
+                group = line
+            elif group == '[Colors:Window]' and line.startswith('BackgroundNormal='):
+                return sum(int(x) for x in line.split('=', 1)[1].split(',')[:3]) > 384
+    except (OSError, ValueError):
+        pass
+    return False
+
+
+def top_brightness(path):
+    """Mean luminance (0..1) of the strip under the menu bar."""
+    import gi
+    gi.require_version('GdkPixbuf', '2.0')
+    from gi.repository import GdkPixbuf
+    pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 160, 100, False)
+    rows = max(1, pb.get_height() * 5 // 100)
+    data, stride, n = pb.get_pixels(), pb.get_rowstride(), pb.get_n_channels()
+    total = count = 0
+    for y in range(rows):
+        for x in range(pb.get_width()):
+            i = y * stride + x * n
+            r, g, b = data[i], data[i + 1], data[i + 2]
+            total += 0.2126 * r + 0.7152 * g + 0.0722 * b
+            count += 1
+    return total / count / 255
+
+
+def check():
+    path = wallpaper()
+    try:
+        lum = top_brightness(path) if path else 0.3
+    except Exception:
+        lum = 0.3
+    light = light_theme()
+    # dark text needs a bright strip, light text a dark one
+    clash = lum < 0.45 if light else lum > 0.62
+    mode = 'opaque' if clash else 'adaptive'
+    js = ('panels().forEach(function (p) { if (p.location === "top" && p.opacity !== "%s") p.opacity = "%s"; });'
+          % (mode, mode))
+    subprocess.run(['qdbus6', 'org.kde.plasmashell', '/PlasmaShell', 'org.kde.PlasmaShell.evaluateScript', js],
+                   capture_output=True, timeout=20)
+    print(f'brightness {lum:.2f}, theme {"light" if light else "dark"} -> {mode}', flush=True)
+
+
+def watch():
+    import fcntl
+    os.makedirs(os.environ.get('XDG_RUNTIME_DIR', '/tmp'), exist_ok=True)
+    lock = open(os.path.join(os.environ.get('XDG_RUNTIME_DIR', '/tmp'), 'voidos-menubar.lock'), 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)      # one watcher per session
+    except OSError:
+        return
+    from gi.repository import Gio, GLib
+    pending = []
+
+    def later(*_):
+        if not pending:                                    # changes come in bursts: check once after them
+            pending.append(GLib.timeout_add(1500, run))
+
+    def run():
+        pending.clear()
+        try:
+            check()
+        except Exception as e:
+            print('menubar:', e, file=sys.stderr)
+        return False
+    mons = []
+    for f in (APPLETS, os.path.expanduser('~/.config/kdeglobals')):
+        m = Gio.File.new_for_path(f).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        m.connect('changed', later)
+        mons.append(m)
+    run()
+    GLib.MainLoop().run()
+
+
+if __name__ == '__main__':
+    if len(sys.argv) > 1 and sys.argv[1] == '--watch':
+        watch()
+    else:
+        check()

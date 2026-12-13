@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Обои
+GenericName=Магазин обоев
+Comment=Красивые фотографии для рабочего стола
+Exec=voidos-wallpapers
+Icon=/usr/share/voidos/apps/wallpapers.svg
+Categories=Graphics;Utility;
+Keywords=wallpaper;wallpapers;обои;фон;фото;картинки;
+StartupNotify=true
+StartupWMClass=voidos-wallpapers

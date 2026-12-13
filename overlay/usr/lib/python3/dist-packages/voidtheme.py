@@ -21,6 +21,8 @@ def _map_rgba(m):
         return f'rgba(20,22,46,{float(a) * 0.9:.3f})'
     if (r, g, b) == ('0', '0', '0'):                # dark wells (inputs) -> white wells
         return f'rgba(255,255,255,{min(1.0, 0.55 + float(a)):.2f})'
+    if (r, g, b) == ('20', '22', '46'):             # see-through window glass
+        return f'rgba(246,246,250,{a})'
     return m.group(0)
 
 
@@ -96,5 +98,62 @@ class Theme:
             fn(light)
 
 
+GLASS_CSS = b"""
+window.glass { background: rgba(20,22,46,0.58); border: none; padding: 0; margin: 0; box-shadow: none; }
+window.glass decoration { border: none; margin: 0; box-shadow: none; }
+window.glass .side { background: transparent; }
+window.glass .main { background: rgba(20,22,46,0.74); }
+"""
+
+
+def _find_side(w, depth=0):
+    """The first child with the .side style class (a sidebar), up to three levels down."""
+    from gi.repository import Gtk
+    if depth > 3 or not isinstance(w, Gtk.Container):
+        return None
+    for ch in w.get_children():
+        if ch.get_style_context().has_class('side'):
+            return ch
+        found = _find_side(ch, depth + 1)
+        if found:
+            return found
+    return None
+
+
+def _auto_glass(*args):
+    # an emission hook runs before the window's own realize handler, so the visual can still change
+    from gi.repository import Gtk
+    win = args[0] if args else None
+    if isinstance(win, (list, tuple)):
+        win = win[0] if win else None
+    if isinstance(win, Gtk.Window) and win.get_window_type() == Gtk.WindowType.TOPLEVEL \
+            and not win.get_style_context().has_class('glass'):
+        side = _find_side(win)
+        if side is not None:
+            glass(win, side.get_parent(), side)
+    return True
+
+
+def glass(win, root=None, side=None):
+    """macOS-style window: the sidebar lets the desktop show through, the content is denser.
+    Call before the window is shown; root is the box holding side + content. Windows of our
+    apps that have a .side sidebar get this automatically (see apply)."""
+    vis = win.get_screen().get_rgba_visual()
+    if vis is None:
+        return
+    win.set_visual(vis)
+    win.get_style_context().add_class('glass')
+    if root is not None:
+        for ch in root.get_children():
+            if ch is not side:
+                ch.get_style_context().add_class('main')
+
+
 def apply(css, priority=800):
+    from gi.repository import GObject, Gtk
+    css = (css.decode() if isinstance(css, bytes) else css) + GLASS_CSS.decode()
+    try:
+        GObject.add_emission_hook(Gtk.Window, 'realize', _auto_glass)
+    except Exception:
+        pass
     return Theme(css, priority)
