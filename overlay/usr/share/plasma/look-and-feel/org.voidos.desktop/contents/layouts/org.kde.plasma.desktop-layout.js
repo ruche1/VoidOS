@@ -20,10 +20,16 @@ bar.addWidget("org.voidos.menu");
 bar.addWidget("org.voidos.apptitle");
 bar.addWidget("org.kde.plasma.appmenu");
 bar.addWidget("org.kde.plasma.panelspacer");
-bar.addWidget("org.kde.plasma.systemtray");
-var themeBtn = bar.addWidget("org.kde.plasma.icon");
-themeBtn.currentConfigGroup = ["General"];
-themeBtn.writeConfig("url", "file:///usr/share/applications/voidos-theme-toggle.desktop");
+var tray = bar.addWidget("org.kde.plasma.systemtray");
+// network, sound, Bluetooth, music, notifications live in the Control Center: keep them
+// running in the tray (notification popups come from there) but out of sight
+// (in Plasma 6 the tray widget carries its own containment config)
+tray.currentConfigGroup = ["General"];
+tray.writeConfig("hiddenItems", ["org.kde.plasma.networkmanagement", "org.kde.plasma.volume",
+    "org.kde.plasma.bluetooth", "org.kde.plasma.mediacontroller", "org.kde.plasma.notifications",
+    "org.kde.plasma.brightness", "org.kde.plasma.clipboard", "org.kde.plasma.manage-inputmethod",
+    "org.kde.plasma.cameraindicator", "org.kde.kscreen"]);
+bar.addWidget("org.voidos.controlcenter");
 var clock = bar.addWidget("org.kde.plasma.digitalclock");
 clock.currentConfigGroup = ["Appearance"];
 clock.writeConfig("showDate", true);
@@ -58,3 +64,4 @@ tasks.writeConfig("indicateAudioStreams", true);
 tasks.writeConfig("iconSpacing", 1);
 dock.addWidget("org.kde.plasma.marginsseparator");
 try { dock.addWidget("org.kde.plasma.trash"); } catch (e) {}
+
